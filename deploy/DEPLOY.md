@@ -1,4 +1,4 @@
-# Deploying Relay to a Google Cloud e2-micro
+﻿# Deploying Relay to a Google Cloud e2-micro
 
 Free tier: e2-micro, 30 GB standard disk, us-central1 / us-west1 / us-east1. Ubuntu 24.04. Node >= 22.18 (24 LTS recommended).
 
@@ -11,4 +11,4 @@ Free tier: e2-micro, 30 GB standard disk, us-central1 / us-west1 / us-east1. Ubu
 6. Tunnel: copy tunnel credentials JSON to `/etc/cloudflared/`, use `deploy/cloudflared-config.yml.example` as `/etc/cloudflared/config.yml`, `sudo cloudflared service install`. Stop the laptop tunnel first.
 7. Updates: `sudo -u relay bash deploy/deploy.sh` (relay user needs sudo for `systemctl restart relay-console relay-mcp` only).
 
-MCP: `https://relay.duitpoket.fun/mcp`, header `Authorization: Bearer $RELAY_MCP_HTTP_TOKEN` (falls back to `.data/mcp-http-token`).
+MCP: `https://mcp.duitpoket.fun/mcp`, header `Authorization: Bearer $RELAY_MCP_HTTP_TOKEN` (falls back to `.data/mcp-http-token`).

@@ -3,6 +3,8 @@ import { ConfigurationError, RelayError } from "@relay/core";
 import type {
   Account,
   AdapterContext,
+  DeletePostInput,
+  DeletePostResult,
   AuthorizeRequest,
   AuthorizeResult,
   ConnectResult,
@@ -47,6 +49,16 @@ const SCOPES = [
   "threads_manage_replies",
   "threads_read_replies",
 ] as const;
+
+/**
+ * threads_delete is needed to delete posts. It is only requested at sign-in when
+ * THREADS_REQUEST_DELETE_SCOPE=1, because the Meta app must have it enabled
+ * first (otherwise the sign-in screen rejects the scope list).
+ */
+function requestedScopes(ctx: AdapterContext): string[] {
+  const wantsDelete = /^(1|true|yes)$/i.test(ctx.env?.THREADS_REQUEST_DELETE_SCOPE ?? "");
+  return wantsDelete ? [...SCOPES, "threads_delete"] : [...SCOPES];
+}
 
 const THREADS_POST_FIELDS = "id,text,timestamp,permalink";
 const THREADS_CONVERSATION_FIELDS = "id,text,username,timestamp,replied_to,is_reply,hide_status";
@@ -132,7 +144,7 @@ export class ThreadsAdapter implements PlatformAdapter {
     const url = new URL(AUTHORIZE_URL);
     url.searchParams.set("client_id", clientId);
     url.searchParams.set("redirect_uri", req.redirectUri);
-    url.searchParams.set("scope", SCOPES.join(","));
+    url.searchParams.set("scope", requestedScopes(ctx).join(","));
     url.searchParams.set("response_type", "code");
     url.searchParams.set("state", req.state);
     return { kind: "redirect", url: url.toString() };
@@ -182,10 +194,10 @@ export class ThreadsAdapter implements PlatformAdapter {
       refreshToken: longLived.accessToken,
       expiresAt: longLived.expiresAt,
       tokenType: longLived.tokenType ?? "bearer",
-      scope: SCOPES.join(","),
+      scope: requestedScopes(ctx).join(","),
     };
     const profile = await this.fetchProfile(ctx, tokens);
-    return { profile, tokens, scopes: [...SCOPES] };
+    return { profile, tokens, scopes: requestedScopes(ctx) };
   }
 
   async refresh(ctx: AdapterContext, tokens: OAuthTokens): Promise<OAuthTokens> {
@@ -364,6 +376,45 @@ export class ThreadsAdapter implements PlatformAdapter {
       mock: false,
       details: { parts, replyToId: rootReplyToId ?? null },
     };
+  }
+
+  /**
+   * DELETE /{media-id} (threads_basic + threads_delete). Only the account's own
+   * posts can be deleted; Meta allows 100 deletes per account per 24 hours.
+   * Replies under the post are not deleted with it.
+   */
+  async deletePost(ctx: AdapterContext, postId: string, input: DeletePostInput): Promise<DeletePostResult> {
+    if (!this.isLive(ctx) || !input.tokens) return { deleted: true, mock: true };
+    if (!/^\d+$/.test(postId)) {
+      throw new RelayError(`Threads post ids are numbers; got "${postId}"`, "threads_post_id_invalid", undefined, 400);
+    }
+
+    const granted = new Set([
+      ...(input.account.scopes ?? []),
+      ...(input.tokens.scope ?? "").split(/[,\s]+/).filter(Boolean),
+    ]);
+    if (!granted.has("threads_delete")) {
+      throw new RelayError(
+        "The connected Threads account lacks threads_delete. Enable it on the Meta app, set THREADS_REQUEST_DELETE_SCOPE=1, restart Relay and reconnect Threads.",
+        "threads_scope_missing",
+        { requiredScope: "threads_delete", grantedScopes: [...granted] },
+        403,
+      );
+    }
+    let json: unknown;
+    try {
+      json = await providerFetch(ctx, "Threads delete post", `${GRAPH_URL}/${postId}`, {
+        method: "DELETE",
+        headers: authHeaders(input.tokens.accessToken),
+      });
+    } catch (error) {
+      if (isThreadsMediaNotFound(error)) return { deleted: true, mock: false, alreadyGone: true };
+      throw error;
+    }
+    if (asObject(json)?.success !== true) {
+      throw new RelayError("Threads did not confirm the delete", "threads_delete_not_confirmed", json, 502);
+    }
+    return { deleted: true, mock: false };
   }
 
   /**

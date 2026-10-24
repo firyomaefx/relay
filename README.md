@@ -166,6 +166,9 @@ Use absolute paths for `args`; add `"--mock"` to force simulation, or set `RELAY
 | `relay_validate` | Dry run: limits and issues without publishing |
 | `relay_queue` | List scheduled jobs and their status |
 | `relay_cancel` | Cancel a pending scheduled job |
+| `relay_article_validate` | Dry-run check of an X Article (nothing is created) |
+| `relay_article` | Publish or schedule an X Article (long-form post) |
+| `relay_delete` | Remove a queued job, or delete published posts on X and Threads (needs `confirm`) |
 | `relay_history` | Published/simulated results |
 | `relay_threads_comments` | Read-only recent Threads posts and their comments |
 | `relay_threads_autoreply` | Read-only log of local auto-replies, flagged comments and windows |
@@ -289,6 +292,80 @@ POST /api/posts
   ]
 }
 ```
+### X Articles (`relay_article`)
+
+Relay can publish X Articles (long-form posts) through the official X API v2:
+`POST /2/articles/draft` creates the draft, then `POST /2/articles/{id}/publish`
+publishes it. Both calls use the `tweet.write` scope (a cover image also needs
+`media.write`; both are already in the X scope list). The X account must be
+allowed to write Articles (Premium).
+
+Tools:
+
+- `relay_article_validate`: dry run. Checks title, body, cover, `schedule_at`, the
+  X connection and the granted scopes. Creates nothing on X.
+- `relay_article`: validates, then publishes now, or queues when `schedule_at` is
+  in the future. X has no native Article scheduling, so a queued article does not
+  exist on X until Relay creates and publishes it at the scheduled time.
+
+Fields (same for both tools):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `title` | string | 1-100 characters. |
+| `body` | `[{ heading?: string, paragraphs: string[] }]` | Sections. A heading becomes a level-2 heading. Use this or `body_markdown`. |
+| `body_markdown` | string | `#` `##` `###` headings, `> ` quote, `- ` bullets, `1. ` numbers, blank line between paragraphs. Inline formatting is not applied. |
+| `cover` | `{ path: string, altText?: string }` | Optional. Local JPEG, PNG or WebP, up to 5 MB. A URL alone is not enough because X takes the file upload. |
+| `schedule_at` | ISO-8601 string | For example `2026-10-27T09:00:00+08:00`. |
+| `force` | boolean | `relay_article` only. Skips the duplicate guard. |
+
+Queued articles appear in `relay_queue` (`kind: "article"`), published ones in
+`relay_history` (`kind: "article"`, with the `article` input kept). The same
+article is refused when it is already queued or was published in the last 30
+minutes unless `force` is true. If publishing fails after the draft was created,
+the error names the draft id; the draft stays in the X drafts.
+
+Limits that Relay enforces itself are conservative guesses, not published X
+numbers: title 100 characters, body 100,000 characters, 2,000 blocks.
+
+Example:
+
+```json
+{
+  "title": "Why I track ETFs",
+  "body": [
+    { "heading": "The setup", "paragraphs": ["First paragraph.", "Second paragraph."] },
+    { "paragraphs": ["A closing paragraph."] }
+  ],
+  "cover": { "path": "C:\\Users\\User\\duitpoket\\cover.png" },
+  "schedule_at": "2026-10-27T09:00:00+08:00"
+}
+```
+
+### Deleting posts (`relay_delete`)
+
+Three ways, exactly one per call:
+
+- `job_id`: removes a pending (or canceled/failed) job from the Relay queue.
+  Nothing is touched on any platform. Running and done jobs are refused.
+- `platform` + `post_id`: deletes one published post.
+- `record_id`: deletes every published part of a `relay_history` record, for
+  example a whole X thread.
+
+Published deletes need `confirm: true`. Without it the tool only previews the
+list. Deleted ids are written to the history record (`results[].deletions`).
+
+Support:
+
+| Platform | Delete |
+| --- | --- |
+| X | Yes, `DELETE /2/tweets/{id}` (`tweet.write`). |
+| Threads | Yes, `DELETE /{media-id}`. Needs the `threads_delete` permission: enable it on the Meta app, set `THREADS_REQUEST_DELETE_SCOPE=1`, restart Relay and reconnect Threads. Without it the tool returns `threads_scope_missing` before calling Meta. Replies under the post are not deleted with it. |
+| TikTok, Instagram, YouTube | Returns `unsupported` with the reason. |
+
+Pinning a post is not built: the X API v2 has no endpoint for pinning a post
+(only pinned Lists).
+
 ## Architecture
 
 ```text

@@ -10,6 +10,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { errorMessage, isPlatformId, PLATFORM_IDS, RelayError } from "@relay/core";
 import type {
+  ArticleDraft,
   PlatformId,
   PostDraft,
   QueueJob,
@@ -163,10 +164,59 @@ const threadsReplyInputSchema = z.object({
   text: z.string().min(1).max(500).describe("Reply text (1-500 characters)."),
 });
 
+const articleInputSchema = z.object({
+  title: z.string().describe("Article title (1-100 characters)."),
+  body: z
+    .array(
+      z.object({
+        heading: z.string().optional().describe("Section heading (optional)."),
+        paragraphs: z.array(z.string()).describe("Paragraphs of this section, in order."),
+      }),
+    )
+    .optional()
+    .describe("Article body as sections with an optional heading and paragraphs. Use this or body_markdown."),
+  body_markdown: z
+    .string()
+    .optional()
+    .describe("Article body as simple Markdown: #, ## or ### headings, > quote, - bullets, 1. numbered items, blank line between paragraphs. Use this or body."),
+  cover: z
+    .object({
+      path: z.string().min(1).describe("Local image file path (JPEG, PNG or WebP, max 5 MB). Absolute paths are safest."),
+      altText: z.string().optional().describe("Accessibility description of the cover."),
+    })
+    .optional()
+    .describe("Optional cover image."),
+  schedule_at: z
+    .string()
+    .optional()
+    .describe("ISO-8601 timestamp, for example 2026-10-27T09:00:00+08:00. If it is in the future the article is queued; otherwise it is published now."),
+});
+
+const deleteInputSchema = z.object({
+  job_id: z.string().optional().describe("Queued job id (from relay_queue). Removes it from the Relay queue."),
+  platform: platformEnum.optional().describe("Platform of a published post. Use with post_id."),
+  post_id: z.string().optional().describe("Published post id on that platform (from relay_history)."),
+  record_id: z.string().optional().describe("History record id (from relay_history). Deletes every published part of it."),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe("Must be true to really delete a published post. Without it you only get a preview."),
+});
+
 export interface ToolContext {
   relay: RelayService;
   /** Absolute path of the built server entry, used to render client config snippets. */
   entryPath?: string;
+}
+
+function toArticleDraft(input: z.infer<typeof articleInputSchema>): ArticleDraft {
+  return {
+    title: input.title,
+    ...(input.body ? { body: input.body } : {}),
+    ...(input.body_markdown !== undefined ? { bodyMarkdown: input.body_markdown } : {}),
+    ...(input.cover ? { cover: { kind: "image" as const, path: input.cover.path, ...(input.cover.altText ? { altText: input.cover.altText } : {}) } } : {}),
+    ...(input.schedule_at ? { scheduleAt: input.schedule_at } : {}),
+  };
 }
 
 function toDraft(input: z.infer<typeof postInputSchema>): PostDraft {
@@ -219,6 +269,11 @@ const HINTS = {
   history: "Publish a post with relay_post first, or call relay_queue for scheduled posts.",
   limits: "Check relay_accounts for connection state and relay_console for configuration.",
   console: "Call relay_accounts for per-platform readiness, or relay_connect to link an account.",
+  article:
+    "Call relay_article_validate to check the article without publishing, and relay_accounts to confirm X is connected with tweet.write.",
+  articleValidate: "Fix the article and call relay_article_validate again.",
+  delete:
+    "Call relay_queue for job ids and relay_history for record ids and post ids. Published deletes need confirm: true.",
   reply:
     "Call relay_threads_comments to find a comment id, confirm Threads is connected with the threads_manage_replies scope, then call relay_threads_reply. Nothing is posted unless this tool is called explicitly.",
 } as const;
@@ -622,6 +677,183 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           mock: result.mock,
         });
       }, HINTS.reply),
+  );
+
+  server.registerTool(
+    "relay_article_validate",
+    {
+      title: "Validate an X Article",
+      description:
+        "Dry run for an X Article (long-form post): checks the title, body, optional cover image, schedule_at, the X connection and the granted scopes (tweet.write, plus media.write for a cover). Publishes nothing and creates no draft on X.",
+      inputSchema: articleInputSchema.shape,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) =>
+      safely(async () => {
+        const draft = toArticleDraft(args);
+        const report = await relay.validateArticle(draft);
+        const summary = report.ok
+          ? `Article is valid (${report.stats?.words ?? 0} words, ${report.stats?.blocks ?? 0} blocks). Dry run only, nothing was created on X.`
+          : [`Article is invalid (${report.issues.length} issue(s)). Nothing was created on X.`, formatIssues(report.issues)].join("\n");
+        return textResult(summary, report);
+      }, HINTS.articleValidate),
+  );
+
+  server.registerTool(
+    "relay_article",
+    {
+      title: "Publish or schedule an X Article",
+      description:
+        "Publish an X Article (long-form post) to the connected X account. It validates first, then creates the Article draft on X and publishes it, using POST /2/articles/draft and POST /2/articles/{id}/publish. Give body as sections [{heading, paragraphs[]}] or body_markdown (#, ##, ### headings, > quotes, - bullets, 1. numbers, blank line between paragraphs). cover is an optional image with a local path. If schedule_at is a future ISO-8601 time (use +08:00 for Malaysia), the article is queued; X has no native Article scheduling, so Relay creates and publishes it at that time and nothing exists on X before then. Queued articles show in relay_queue and published ones in relay_history. Needs the tweet.write scope (media.write for a cover) and an X account that can write Articles (Premium).",
+      inputSchema: articleInputSchema.extend({
+        force: z
+          .boolean()
+          .optional()
+          .describe("Publish even if this exact article was published in the last 30 minutes or is already queued."),
+      }).shape,
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async (args) =>
+      safely(async () => {
+        const draft = toArticleDraft(args);
+        const result = await relay.createArticle(draft, { force: args.force === true });
+        if (!result.report.ok) {
+          return errorResult(
+            `Article not published: it failed validation with ${result.report.issues.length} issue(s).`,
+            [formatIssues(result.report.issues), "", "Fix the issues and call relay_article again, or use relay_article_validate to check without publishing."].join("\n"),
+            { valid: false, issues: result.report.issues },
+          );
+        }
+        if (result.scheduled && result.jobId) {
+          return textResult(
+            [
+              `Scheduled the article "${draft.title.trim()}" for ${result.scheduleAt} (job ${result.jobId}).`,
+              "Nothing exists on X yet. Relay creates and publishes it at that time while a Relay process holds the scheduler lock.",
+              "Use relay_queue to see it and relay_delete with job_id to remove it before it runs.",
+            ].join("\n"),
+            { scheduled: true, jobId: result.jobId, scheduleAt: result.scheduleAt, stats: result.report.stats },
+          );
+        }
+        const outcome = result.results[0];
+        if (!outcome || !outcome.ok) {
+          const draftId = (outcome?.details as { articleDraftId?: string } | undefined)?.articleDraftId;
+          return errorResult(
+            `The article was not published: ${outcome?.error ?? "unknown error"}`,
+            draftId
+              ? `A draft (${draftId}) was created on X and is still in your X drafts. Open it there to publish by hand.`
+              : HINTS.article,
+            { scheduled: false, results: result.results },
+          );
+        }
+        return textResult(
+          [
+            outcome.mode === "mock"
+              ? `Simulated publishing the article "${draft.title.trim()}"; no real API call was made.`
+              : `Published the article "${draft.title.trim()}" on X.`,
+            outcome.url ? `Link: ${outcome.url}` : undefined,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          { scheduled: false, results: result.results, stats: result.report.stats },
+        );
+      }, HINTS.article),
+  );
+
+  server.registerTool(
+    "relay_delete",
+    {
+      title: "Delete a scheduled or published post",
+      description:
+        "Delete a post. Three ways: (1) job_id removes a pending job from the Relay queue (nothing is touched on any platform); (2) platform + post_id deletes one published post on X or Threads; (3) record_id deletes every published part of a relay_history record (for example a whole X thread). Published deletes need confirm: true; without it this only previews what would be deleted. X uses DELETE /2/tweets/{id}. Threads needs the threads_delete scope. TikTok, Instagram and YouTube return 'unsupported' with the reason. A deleted post cannot be restored.",
+      inputSchema: deleteInputSchema.shape,
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    async (args) =>
+      safely(async () => {
+        const modes = [args.job_id ? "job_id" : null, args.record_id ? "record_id" : null, args.post_id || args.platform ? "platform+post_id" : null].filter(
+          Boolean,
+        );
+        if (modes.length !== 1) {
+          return errorResult(
+            "Choose exactly one way to say what to delete.",
+            "Use job_id (queued job), record_id (history record), or platform with post_id (one published post).",
+            { modes },
+          );
+        }
+
+        if (args.job_id) {
+          const outcome = await relay.removeQueueJob(args.job_id);
+          if (!outcome.found) {
+            return errorResult(`No queued job has the id "${args.job_id}".`, HINTS.queue, { jobId: args.job_id, removed: false });
+          }
+          if (!outcome.removed) {
+            return errorResult(
+              `Job ${args.job_id} is ${outcome.status}, so it cannot be removed from the queue.`,
+              outcome.status === "done"
+                ? "It already published. Delete the live post with record_id or platform + post_id (see relay_history)."
+                : "Only pending, canceled or failed jobs can be removed. A running job cannot be stopped.",
+              { jobId: args.job_id, removed: false, status: outcome.status },
+            );
+          }
+          return textResult(`Removed job ${args.job_id} from the Relay queue. It will not run. Nothing was touched on any platform.`, {
+            jobId: args.job_id,
+            removed: true,
+            previousStatus: outcome.status,
+          });
+        }
+
+        let targets: { platform: PlatformId; postId: string; url?: string }[];
+        if (args.record_id) {
+          const plan = await relay.recordDeleteTargets(args.record_id);
+          if (!plan.found) {
+            return errorResult(`No history record has the id "${args.record_id}".`, HINTS.history, { recordId: args.record_id });
+          }
+          targets = plan.targets;
+          if (targets.length === 0) {
+            return textResult("Nothing left to delete for this record (no published posts, or all already deleted).", {
+              recordId: args.record_id,
+              deleted: [],
+            });
+          }
+        } else {
+          if (!args.platform || !args.post_id) {
+            return errorResult("Give both platform and post_id.", "Example: platform \"x\", post_id \"1234567890\".", {
+              platform: args.platform,
+              postId: args.post_id,
+            });
+          }
+          targets = [{ platform: args.platform, postId: args.post_id }];
+        }
+
+        if (args.confirm !== true) {
+          return textResult(
+            [
+              `Preview only. Nothing was deleted. These ${targets.length} post(s) would be deleted:`,
+              ...targets.map((target) => `- ${platformLabel(target.platform)} ${target.postId}${target.url ? ` ${target.url}` : ""}`),
+              "",
+              "Call relay_delete again with confirm: true to delete them. This cannot be undone.",
+            ].join("\n"),
+            { confirmed: false, targets },
+          );
+        }
+
+        const outcomes = [];
+        for (const target of targets) outcomes.push(await relay.deletePublishedPost(target.platform, target.postId));
+        const deleted = outcomes.filter((entry) => entry.status === "deleted" || entry.status === "already_gone").length;
+        const lines = outcomes.map((entry) => {
+          const label = `${platformLabel(entry.platform)} ${entry.postId}`;
+          const mode = entry.mock ? " (simulated)" : "";
+          if (entry.status === "deleted") return `- ${label}: deleted${mode}`;
+          if (entry.status === "already_gone") return `- ${label}: already gone`;
+          if (entry.status === "unsupported") return `- ${label}: unsupported. ${entry.error ?? ""}`.trim();
+          return `- ${label}: failed. ${entry.error ?? "unknown error"}`;
+        });
+        const content = textResult(
+          [`Deleted ${deleted} of ${outcomes.length} post(s).`, ...lines].join("\n"),
+          { confirmed: true, deleted, outcomes },
+        );
+        return deleted === 0 ? { ...content, isError: true } : content;
+      }, HINTS.delete),
   );
 
   server.registerTool(
