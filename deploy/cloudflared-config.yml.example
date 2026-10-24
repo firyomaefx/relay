@@ -1,0 +1,10 @@
+# /etc/cloudflared/config.yml  (copy the tunnel credentials JSON from the laptop; never commit it)
+tunnel: relay
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+ingress:
+  - hostname: relay.duitpoket.fun
+    path: ^/mcp
+    service: http://127.0.0.1:4320
+  - hostname: relay.duitpoket.fun
+    service: http://127.0.0.1:4317
+  - service: http_status:404
