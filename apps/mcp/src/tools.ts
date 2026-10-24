@@ -170,15 +170,23 @@ const articleInputSchema = z.object({
     .array(
       z.object({
         heading: z.string().optional().describe("Section heading (optional)."),
-        paragraphs: z.array(z.string()).describe("Paragraphs of this section, in order."),
+        paragraphs: z.array(z.string()).optional().describe("Paragraphs of this section, in order."),
+        image: z
+          .object({
+            path: z.string().min(1).describe("Local image file path (JPEG, PNG or WebP, max 5 MB). Absolute paths are safest."),
+            altText: z.string().optional().describe("Alt text kept in Relay. The X Article format has no alt field, so it is not shown on X."),
+            caption: z.string().optional().describe("Caption shown under the image on X (optional)."),
+          })
+          .optional()
+          .describe("Inline image placed after this section's heading and paragraphs. To put an image between two paragraphs, give it its own item: {image:{path}}."),
       }),
     )
     .optional()
-    .describe("Article body as sections with an optional heading and paragraphs. Use this or body_markdown."),
+    .describe("Article body as sections, in order. Each item has an optional heading, optional paragraphs and an optional inline image, for example [{paragraphs:[...]}, {image:{path:\"<file path>\"}}, {paragraphs:[...]}]. Up to 10 images. Use this or body_markdown."),
   body_markdown: z
     .string()
     .optional()
-    .describe("Article body as simple Markdown: #, ## or ### headings, > quote, - bullets, 1. numbered items, blank line between paragraphs. Use this or body."),
+    .describe("Article body as simple Markdown: #, ## or ### headings, > quote, - bullets, 1. numbered items, blank line between paragraphs, and an inline image on its own line as ![alt](<file path>) or ![alt](<file path> \"caption\"). Use this or body."),
   cover: z
     .object({
       path: z.string().min(1).describe("Local image file path (JPEG, PNG or WebP, max 5 MB). Absolute paths are safest."),
@@ -684,7 +692,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: "Validate an X Article",
       description:
-        "Dry run for an X Article (long-form post): checks the title, body, optional cover image, schedule_at, the X connection and the granted scopes (tweet.write, plus media.write for a cover). Publishes nothing and creates no draft on X.",
+        "Dry run for an X Article (long-form post): checks the title, body, optional cover image, inline body images (each file path, type, size and dimensions are checked and listed in stats.imageFiles), schedule_at, the X connection and the granted scopes (tweet.write, plus media.write for a cover or inline images). Publishes nothing, uploads nothing and creates no draft on X.",
       inputSchema: articleInputSchema.shape,
       annotations: { readOnlyHint: true },
     },
@@ -693,7 +701,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         const draft = toArticleDraft(args);
         const report = await relay.validateArticle(draft);
         const summary = report.ok
-          ? `Article is valid (${report.stats?.words ?? 0} words, ${report.stats?.blocks ?? 0} blocks). Dry run only, nothing was created on X.`
+          ? `Article is valid (${report.stats?.words ?? 0} words, ${report.stats?.blocks ?? 0} blocks, ${report.stats?.images ?? 0} inline image(s)). Dry run only, nothing was created on X.`
           : [`Article is invalid (${report.issues.length} issue(s)). Nothing was created on X.`, formatIssues(report.issues)].join("\n");
         return textResult(summary, report);
       }, HINTS.articleValidate),
@@ -704,7 +712,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: "Publish or schedule an X Article",
       description:
-        "Publish an X Article (long-form post) to the connected X account. It validates first, then creates the Article draft on X and publishes it, using POST /2/articles/draft and POST /2/articles/{id}/publish. Give body as sections [{heading, paragraphs[]}] or body_markdown (#, ##, ### headings, > quotes, - bullets, 1. numbers, blank line between paragraphs). cover is an optional image with a local path. If schedule_at is a future ISO-8601 time (use +08:00 for Malaysia), the article is queued; X has no native Article scheduling, so Relay creates and publishes it at that time and nothing exists on X before then. Queued articles show in relay_queue and published ones in relay_history. Needs the tweet.write scope (media.write for a cover) and an X account that can write Articles (Premium).",
+        "Publish an X Article (long-form post) to the connected X account. It validates first, then creates the Article draft on X and publishes it, using POST /2/articles/draft and POST /2/articles/{id}/publish. Give body as sections [{heading?, paragraphs?[], image?{path, altText?, caption?}}] (an image between paragraphs is its own item, for example [{paragraphs:[..]},{image:{path}},{paragraphs:[..]}]) or body_markdown (#, ##, ### headings, > quotes, - bullets, 1. numbers, blank line between paragraphs, ![alt](path) on its own line for an inline image). cover is an optional image with a local path. Inline images: up to 10, local JPEG/PNG/WebP files, 5 MB each. Relay uploads each one to X before creating the draft, and publishes nothing if any step fails. If schedule_at is a future ISO-8601 time (use +08:00 for Malaysia), the article is queued; X has no native Article scheduling, so Relay creates and publishes it at that time and nothing exists on X before then. Queued articles show in relay_queue and published ones in relay_history. Needs the tweet.write scope (media.write for a cover or inline images) and an X account that can write Articles (Premium).",
       inputSchema: articleInputSchema.extend({
         force: z
           .boolean()

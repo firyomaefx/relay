@@ -386,3 +386,250 @@ test("service: a delete retries once after a token refresh", async () => {
     await cleanupTempDir(dataDir);
   }
 });
+
+// ------------------------------------------------------- inline body images
+
+function pngWithSize(width, height) {
+  const buf = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
+  buf.writeUInt32BE(13, 8);
+  buf.write("IHDR", 12, "ascii");
+  buf.writeUInt32BE(width, 16);
+  buf.writeUInt32BE(height, 20);
+  return buf;
+}
+
+async function imageDir(prefix) {
+  const dir = await makeTempDir(prefix);
+  const a = path.join(dir, "a.png");
+  const b = path.join(dir, "b.png");
+  await writeFile(a, pngWithSize(1600, 900));
+  await writeTinyPng(b);
+  return { dir, a, b };
+}
+
+test("markdown images: three forms, URLs and Windows paths become atomic image blocks", () => {
+  const blocks = parseArticleMarkdown(
+    [
+      "Before the picture.",
+      "![Flow chart](C:\\Users\\User\\pics\\flow.png)",
+      "![](<D:\\my pics\\two words.jpg> \"A caption\")",
+      "![remote](https://example.com/a.png)",
+      "After the picture.",
+    ].join("\n"),
+  );
+  assert.deepEqual(blocks.map((b) => b.type), ["unstyled", "atomic", "atomic", "atomic", "unstyled"]);
+  assert.equal(blocks[0].text, "Before the picture.");
+  assert.deepEqual(blocks[1].image, { kind: "image", path: "C:\\Users\\User\\pics\\flow.png", altText: "Flow chart" });
+  assert.deepEqual(blocks[2].image, { kind: "image", path: "D:\\my pics\\two words.jpg", caption: "A caption" });
+  assert.deepEqual(blocks[3].image, { kind: "image", url: "https://example.com/a.png", altText: "remote" });
+  assert.equal(blocks[4].text, "After the picture.");
+});
+
+test("validation: an image item sits between paragraphs, stats list each file, text counts ignore images", async () => {
+  const { dir, a } = await imageDir("relay-article-img-ok-");
+  try {
+    const report = await validateArticleDraft({
+      title: "T",
+      body: [{ paragraphs: ["One.", "Two."] }, { image: { path: a, altText: "alt", caption: "cap" } }, { paragraphs: ["Three."] }],
+    });
+    assert.equal(report.ok, true, JSON.stringify(report.issues));
+    assert.deepEqual(report.normalized.blocks.map((b) => b.type), ["unstyled", "unstyled", "atomic", "unstyled"]);
+    assert.deepEqual(report.normalized.blocks[2].image, { kind: "image", path: a, altText: "alt", caption: "cap" });
+    assert.equal(report.stats.blocks, 4);
+    assert.equal(report.stats.chars, 14);
+    assert.equal(report.stats.words, 3);
+    assert.equal(report.stats.images, 1);
+    assert.deepEqual(report.stats.imageFiles, [{ path: a, mimeType: "image/png", bytes: 33, width: 1600, height: 900 }]);
+
+    const md = await validateArticleDraft({ title: "T", bodyMarkdown: `One.\n\n![alt](${a})\n\nTwo.` });
+    assert.equal(md.ok, true, JSON.stringify(md.issues));
+    assert.deepEqual(md.normalized.blocks.map((b) => b.type), ["unstyled", "atomic", "unstyled"]);
+
+    // a section may also carry heading + paragraphs + image together
+    const mixed = await validateArticleDraft({ title: "T", body: [{ heading: "H", paragraphs: ["P."], image: { path: a } }] });
+    assert.deepEqual(mixed.normalized.blocks.map((b) => b.type), ["header-two", "unstyled", "atomic"]);
+
+    // no images: stats keep the old shape
+    const plain = await validateArticleDraft({ title: "T", body: [{ paragraphs: ["x"] }] });
+    assert.deepEqual(plain.stats, { blocks: 1, chars: 1, words: 1 });
+  } finally {
+    await cleanupTempDir(dir);
+  }
+});
+
+test("validation: bad inline images get clear codes and the image number", async () => {
+  const { dir, a } = await imageDir("relay-article-img-bad-");
+  try {
+    const run = async (image) => validateArticleDraft({ title: "T", body: [{ paragraphs: ["x"] }, { image }] });
+    const codes = async (image) => (await run(image)).issues.map((i) => i.code);
+
+    assert.deepEqual(await codes({ url: "https://x.test/a.png" }), ["article_image_path_required"]);
+    assert.deepEqual(await codes({ path: path.join(dir, "missing.png") }), ["article_image_unreadable"]);
+    const gif = path.join(dir, "g.gif");
+    await writeFile(gif, Buffer.from("GIF89a"));
+    assert.deepEqual(await codes({ path: gif }), ["article_image_type_unsupported"]);
+    assert.deepEqual(await codes({ path: path.resolve("package.json") }), ["article_image_type_unknown"]);
+    const empty = path.join(dir, "empty.png");
+    await writeFile(empty, Buffer.alloc(0));
+    assert.deepEqual(await codes({ path: empty }), ["article_image_empty"]);
+    const big = path.join(dir, "big.jpg");
+    await writeFile(big, Buffer.alloc(5 * 1024 * 1024 + 1));
+    const tooBig = await run({ path: big });
+    assert.deepEqual(tooBig.issues.map((i) => i.code), ["article_image_too_large"]);
+    assert.match(tooBig.issues[0].message, /Inline image 1/);
+    assert.equal(tooBig.ok, false);
+    assert.equal(tooBig.normalized, undefined);
+
+    const eleven = await validateArticleDraft({
+      title: "T", body: [{ paragraphs: ["x"] }, ...Array.from({ length: 11 }, () => ({ image: { path: a } }))],
+    });
+    assert.deepEqual(eleven.issues.map((i) => i.code), ["article_too_many_images"]);
+    const ten = await validateArticleDraft({
+      title: "T", body: [{ paragraphs: ["x"] }, ...Array.from({ length: 10 }, () => ({ image: { path: a } }))],
+    });
+    assert.equal(ten.ok, true);
+
+    const onlyImage = await validateArticleDraft({ title: "T", body: [{ image: { path: a } }] });
+    assert.ok(onlyImage.issues.some((i) => i.code === "article_no_paragraph"));
+    const emptySection = await validateArticleDraft({ title: "T", body: [{}] });
+    assert.ok(emptySection.issues.some((i) => i.code === "article_section_empty"));
+
+    // second image bad: the message points at image 2
+    const second = await validateArticleDraft({
+      title: "T", body: [{ paragraphs: ["x"] }, { image: { path: a } }, { image: { path: path.join(dir, "nope.png") } }],
+    });
+    assert.match(second.issues[0].message, /Inline image 2/);
+  } finally {
+    await cleanupTempDir(dir);
+  }
+});
+
+test("X publishArticle: cover + inline images upload first, then one draft with atomic image blocks", async () => {
+  let uploads = 0;
+  const { ctx, calls } = ctxWith((call) => {
+    if (call.url.endsWith("/2/media/upload")) {
+      uploads += 1;
+      return json({ data: { id: `m${uploads}` } });
+    }
+    if (call.url.endsWith("/2/articles/draft")) return json({ data: { id: "900" } }, 201);
+    if (call.url.endsWith("/2/articles/900/publish")) return json({ data: { post_id: "555" } });
+    throw new Error(`unexpected ${call.method} ${call.url}`);
+  });
+  ctx.readMedia = async (item) => ({ buffer: Buffer.from("png-bytes"), mimeType: "image/png", filename: path.basename(item.path) });
+  const img = (p, extra = {}) => ({ type: "atomic", text: " ", image: { kind: "image", path: p, ...extra } });
+  const result = await new XAdapter().publishArticle(ctx, {
+    account: account("x"), tokens: { accessToken: "tok" },
+    article: {
+      title: "T",
+      cover: { kind: "image", path: "/pics/cover.png" },
+      blocks: [
+        { type: "unstyled", text: "One." },
+        img("/pics/flow.png", { caption: "The flow", altText: "ignored by X" }),
+        { type: "unstyled", text: "Two." },
+        img("/pics/flow.png"),
+        img("/pics/other.png"),
+      ],
+    },
+  });
+  assert.deepEqual(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`), [
+    "POST /2/media/upload", "POST /2/media/upload", "POST /2/media/upload",
+    "POST /2/articles/draft", "POST /2/articles/900/publish",
+  ]);
+  const draft = JSON.parse(calls[3].init.body);
+  assert.deepEqual(draft.cover_media, { media_category: "tweet_image", media_id: "m1" });
+  assert.deepEqual(draft.content_state.entities, [
+    { key: "0", value: { type: "image", mutability: "immutable", data: { media_items: [{ media_category: "tweet_image", media_id: "m2" }], caption: "The flow" } } },
+    { key: "1", value: { type: "image", mutability: "immutable", data: { media_items: [{ media_category: "tweet_image", media_id: "m2" }] } } },
+    { key: "2", value: { type: "image", mutability: "immutable", data: { media_items: [{ media_category: "tweet_image", media_id: "m3" }] } } },
+  ]);
+  assert.deepEqual(draft.content_state.blocks, [
+    { key: "b0", text: "One.", type: "unstyled" },
+    { key: "b1", text: " ", type: "atomic", entity_ranges: [{ key: 0, offset: 0, length: 1 }], inline_style_ranges: [] },
+    { key: "b2", text: "Two.", type: "unstyled" },
+    { key: "b3", text: " ", type: "atomic", entity_ranges: [{ key: 1, offset: 0, length: 1 }], inline_style_ranges: [] },
+    { key: "b4", text: " ", type: "atomic", entity_ranges: [{ key: 2, offset: 0, length: 1 }], inline_style_ranges: [] },
+  ]);
+  assert.equal(result.platformPostId, "555");
+  assert.deepEqual(result.details.inlineMediaIds, ["m2", "m2", "m3"]);
+});
+
+test("X publishArticle: a failed inline upload names the image, creates no draft and publishes nothing", async () => {
+  let uploads = 0;
+  const { ctx, calls } = ctxWith((call) => {
+    if (call.url.endsWith("/2/media/upload")) {
+      uploads += 1;
+      return uploads === 1 ? json({ data: { id: "m1" } }) : json({ title: "Server Error", detail: "boom" }, 500);
+    }
+    throw new Error(`must not reach ${call.url}`);
+  });
+  const img = (p) => ({ type: "atomic", text: " ", image: { kind: "image", path: p } });
+  await assert.rejects(
+    new XAdapter().publishArticle(ctx, {
+      account: account("x"), tokens: { accessToken: "t" },
+      article: { title: "T", blocks: [{ type: "unstyled", text: "x" }, img("/p/one.png"), img("/p/two.png")] },
+    }),
+    (error) => {
+      assert.ok(error instanceof RelayError);
+      assert.match(error.message, /Inline image 2 upload \(\/p\/two\.png\) failed/);
+      assert.match(error.message, /boom/);
+      return true;
+    },
+  );
+  assert.equal(calls.some((c) => c.url.includes("/articles/")), false);
+
+  // an unreadable file also names the step
+  const unreadable = ctxWith(() => json({}));
+  unreadable.ctx.readMedia = async () => { throw new Error("ENOENT nope"); };
+  await assert.rejects(
+    new XAdapter().publishArticle(unreadable.ctx, {
+      account: account("x"), tokens: { accessToken: "t" },
+      article: { title: "T", blocks: [{ type: "unstyled", text: "x" }, img("/p/gone.png")] },
+    }),
+    /Inline image 1 upload \(\/p\/gone\.png\) failed: ENOENT nope/,
+  );
+  assert.equal(unreadable.calls.length, 0);
+});
+
+test("X publishArticle: a 401 while uploading an inline image stays an AuthError (retry-safe, no draft yet)", async () => {
+  const { ctx, calls } = ctxWith(() => json({ title: "Unauthorized", detail: "expired" }, 401));
+  await assert.rejects(
+    new XAdapter().publishArticle(ctx, {
+      account: account("x"), tokens: { accessToken: "t" },
+      article: { title: "T", blocks: [{ type: "unstyled", text: "x" }, { type: "atomic", text: " ", image: { kind: "image", path: "/p/a.png" } }] },
+    }),
+    (error) => error instanceof AuthError,
+  );
+  assert.equal(calls.length, 1);
+});
+
+test("service: article with inline images validates, queues and publishes in mock mode; bad image blocks it", async () => {
+  const { dir, a, b } = await imageDir("relay-article-img-svc-");
+  let relay;
+  try {
+    relay = await mockRelay(dir);
+    await relay.beginConnect("x");
+    const body = [{ paragraphs: ["One."] }, { image: { path: a } }, { paragraphs: ["Two."] }, { image: { path: b, caption: "c" } }];
+
+    const report = await relay.validateArticle({ title: "With images", body });
+    assert.equal(report.ok, true, JSON.stringify(report.issues));
+    assert.equal(report.stats.images, 2);
+
+    const bad = await relay.createArticle({ title: "Bad", body: [{ paragraphs: ["x"] }, { image: { path: path.join(dir, "no.png") } }] });
+    assert.equal(bad.report.ok, false);
+    assert.equal(bad.results.length, 0);
+    assert.equal(bad.report.issues[0].code, "article_image_unreadable");
+
+    const made = await relay.createArticle({ title: "With images", body, cover: { kind: "image", path: a } });
+    assert.equal(made.results[0].ok, true);
+    assert.equal(made.results[0].mode, "mock");
+
+    // the duplicate guard sees the image list too
+    await assert.rejects(relay.createArticle({ title: "With images", body, cover: { kind: "image", path: a } }), (e) => e.code === "duplicate_recent_post");
+    const other = await relay.createArticle({ title: "With images", body: [...body, { image: { path: a } }], cover: { kind: "image", path: a } });
+    assert.equal(other.results[0].ok, true);
+  } finally {
+    await relay?.close();
+    await cleanupTempDir(dir);
+  }
+});

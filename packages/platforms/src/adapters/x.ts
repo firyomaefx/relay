@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { ConfigurationError, RelayError } from "@relay/core";
+import { AuthError, ConfigurationError, RelayError } from "@relay/core";
 import type {
+  MediaItem,
   AdapterContext,
   ArticlePublishInput,
   DeletePostInput,
@@ -239,23 +240,82 @@ export class XAdapter implements PlatformAdapter {
           title: article.title,
           blocks: article.blocks.length,
           cover: Boolean(article.cover),
+          images: article.blocks.filter((block) => block.type === "atomic" && block.image).length,
         },
       };
     }
     const tokens = input.tokens;
+    // Every upload happens before the draft exists. The error names the step that failed,
+    // and nothing is created or published on X unless all of them worked.
+    const uploadedByPath = new Map<string, string>();
+    const uploadImage = async (item: MediaItem, label: string): Promise<string> => {
+      const cacheKey = item.path ?? "";
+      const cached = cacheKey ? uploadedByPath.get(cacheKey) : undefined;
+      if (cached) return cached;
+      try {
+        const blob = await ctx.readMedia(item);
+        const mediaId = await this.uploadMedia(ctx, tokens, blob, "image");
+        if (cacheKey) uploadedByPath.set(cacheKey, mediaId);
+        return mediaId;
+      } catch (error) {
+        if (error instanceof AuthError) throw error;
+        if (error instanceof RelayError) {
+          throw new RelayError(`${label} failed: ${error.message}`, error.code, error.details, error.statusCode);
+        }
+        throw new RelayError(
+          `${label} failed: ${error instanceof Error ? error.message : String(error)}`,
+          "x_article_media_failed",
+          undefined,
+          502,
+        );
+      }
+    };
+
     let coverMedia: { media_category: string; media_id: string } | undefined;
     if (article.cover) {
-      const blob = await ctx.readMedia(article.cover);
-      const mediaId = await this.uploadMedia(ctx, tokens, blob, "image");
+      const mediaId = await uploadImage(article.cover, "Cover image upload");
       coverMedia = { media_category: "tweet_image", media_id: mediaId };
+    }
+
+    // Inline images are DraftJS atomic blocks. The block text is one space, entity_ranges
+    // points at an entry of the entities array (by index), and the entity carries the media id.
+    const entities: Array<Record<string, unknown>> = [];
+    const contentBlocks: Array<Record<string, unknown>> = [];
+    const inlineMediaIds: string[] = [];
+    for (const [index, block] of article.blocks.entries()) {
+      if (block.type === "atomic") {
+        if (!block.image) continue;
+        const number = inlineMediaIds.length + 1;
+        const mediaId = await uploadImage(block.image, `Inline image ${number} upload (${block.image.path ?? "no path"})`);
+        inlineMediaIds.push(mediaId);
+        const entityIndex = entities.length;
+        const caption = block.image.caption?.trim();
+        entities.push({
+          key: String(entityIndex),
+          value: {
+            type: "image",
+            mutability: "immutable",
+            data: {
+              media_items: [{ media_category: "tweet_image", media_id: mediaId }],
+              ...(caption ? { caption } : {}),
+            },
+          },
+        });
+        contentBlocks.push({
+          key: `b${index}`,
+          text: " ",
+          type: "atomic",
+          entity_ranges: [{ key: entityIndex, offset: 0, length: 1 }],
+          inline_style_ranges: [],
+        });
+      } else {
+        contentBlocks.push({ key: `b${index}`, text: block.text, type: block.type });
+      }
     }
 
     const payload: Record<string, unknown> = {
       title: article.title,
-      content_state: {
-        blocks: article.blocks.map((block, index) => ({ key: `b${index}`, text: block.text, type: block.type })),
-        entities: [],
-      },
+      content_state: { blocks: contentBlocks, entities },
     };
     if (coverMedia) payload.cover_media = coverMedia;
 
@@ -296,7 +356,7 @@ export class XAdapter implements PlatformAdapter {
       platformPostId: postId,
       url: `https://x.com/${handle}/status/${postId}`,
       mock: false,
-      details: { articleDraftId: draftId, coverMediaId: coverMedia?.media_id ?? null },
+      details: { articleDraftId: draftId, coverMediaId: coverMedia?.media_id ?? null, inlineMediaIds },
     };
   }
 

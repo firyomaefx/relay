@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
-import { inspectMedia } from "./media.js";
+import { readFile } from "node:fs/promises";
+import { imageDimensions, inspectMedia, resolveMediaPath } from "./media.js";
 import type {
   ArticleBlock,
   ArticleDraft,
+  ArticleImage,
+  ArticleImageInfo,
   ArticleValidationReport,
   ResolvedArticle,
   ValidationIssue,
@@ -14,12 +17,31 @@ export const ARTICLE_MAX_BODY_CHARS = 100_000;
 export const ARTICLE_MAX_BLOCKS = 2000;
 export const ARTICLE_COVER_MAX_BYTES = 5 * 1024 * 1024;
 export const ARTICLE_COVER_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+/** Inline body images follow the same rules as the cover. */
+export const ARTICLE_IMAGE_MAX_BYTES = ARTICLE_COVER_MAX_BYTES;
+export const ARTICLE_IMAGE_TYPES = ARTICLE_COVER_TYPES;
+export const ARTICLE_MAX_IMAGES = 10;
 
 function charLength(value: string): number {
   return Array.from(value).length;
 }
 
-/** Turns a small Markdown subset into Article blocks: #/##/### headings, > quote, - bullets, 1. numbers. */
+/** `![alt](path)`, `![alt](<path with spaces>)` or `![alt](path "caption")` on a line of its own. */
+const MARKDOWN_IMAGE = /^!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^)\s"][^)"]*?))\s*(?:"([^"]*)")?\s*\)$/;
+
+function imageBlock(image: { path?: string; url?: string; altText?: string; caption?: string }): ArticleBlock {
+  const item: ArticleImage = { kind: "image" };
+  if (image.path) item.path = image.path;
+  if (image.url) item.url = image.url;
+  if (image.altText) item.altText = image.altText;
+  if (image.caption) item.caption = image.caption;
+  return { type: "atomic", text: " ", image: item };
+}
+
+/**
+ * Turns a small Markdown subset into Article blocks: #/##/### headings, > quote,
+ * - bullets, 1. numbers, and ![alt](path) on its own line for an inline image.
+ */
 export function parseArticleMarkdown(markdown: string): ArticleBlock[] {
   const blocks: ArticleBlock[] = [];
   let paragraph: string[] = [];
@@ -36,7 +58,18 @@ export function parseArticleMarkdown(markdown: string): ArticleBlock[] {
       continue;
     }
     let match: RegExpExecArray | null;
-    if ((match = /^(#{1,3})\s+(.+)$/.exec(line))) {
+    if ((match = MARKDOWN_IMAGE.exec(line))) {
+      flush();
+      const target = (match[2] ?? match[3] ?? "").trim();
+      const isUrl = /^https?:\/\//i.test(target);
+      blocks.push(
+        imageBlock({
+          ...(isUrl ? { url: target } : { path: target }),
+          ...(match[1]!.trim() ? { altText: match[1]!.trim() } : {}),
+          ...(match[4]?.trim() ? { caption: match[4].trim() } : {}),
+        }),
+      );
+    } else if ((match = /^(#{1,3})\s+(.+)$/.exec(line))) {
       flush();
       const level = match[1]!.length;
       blocks.push({
@@ -127,8 +160,10 @@ export async function validateArticleDraft(
       const where = `section ${index + 1}`;
       const heading = typeof section?.heading === "string" ? section.heading.trim() : "";
       const paragraphs = Array.isArray(section?.paragraphs) ? section.paragraphs : [];
-      if (!heading && paragraphs.length === 0) {
-        add("article_section_empty", `${where} has no heading and no paragraphs`);
+      const rawImage = section?.image;
+      const hasImage = rawImage !== undefined && rawImage !== null;
+      if (!heading && paragraphs.length === 0 && !hasImage) {
+        add("article_section_empty", `${where} has no heading, no paragraphs and no image`);
         return;
       }
       if (heading) blocks.push({ type: "header-two", text: heading });
@@ -137,24 +172,92 @@ export async function validateArticleDraft(
         if (!text) add("article_paragraph_empty", `${where}, paragraph ${paragraphIndex + 1} is empty`);
         else blocks.push({ type: "unstyled", text });
       });
+      if (hasImage) {
+        const image = typeof rawImage === "object" ? rawImage : {};
+        blocks.push(
+          imageBlock({
+            ...(typeof image.path === "string" && image.path.trim() ? { path: image.path.trim() } : {}),
+            ...(typeof image.url === "string" && image.url.trim() ? { url: image.url.trim() } : {}),
+            ...(typeof image.altText === "string" && image.altText.trim() ? { altText: image.altText.trim() } : {}),
+            ...(typeof image.caption === "string" && image.caption.trim() ? { caption: image.caption.trim() } : {}),
+          }),
+        );
+      }
     });
   }
 
   if (!hasSections && !hasMarkdown) {
-    add("article_body_required", "The article needs a body: body (sections with heading and paragraphs) or body_markdown");
+    add("article_body_required", "The article needs a body: body (sections with heading, paragraphs and images) or body_markdown");
   } else if (blocks.length === 0 && !issues.some((issue) => issue.code.startsWith("article_section") || issue.code === "article_paragraph_empty")) {
     add("article_body_empty", "The article body has no text");
   }
   if (blocks.length > 0 && !blocks.some((block) => block.type === "unstyled")) {
-    add("article_no_paragraph", "The article body needs at least one paragraph, not only headings or lists");
+    add("article_no_paragraph", "The article body needs at least one paragraph, not only headings, lists or images");
   }
 
-  const chars = blocks.reduce((total, block) => total + charLength(block.text), 0);
-  const words = blocks.reduce((total, block) => total + block.text.split(/\s+/).filter(Boolean).length, 0);
+  const textBlocks = blocks.filter((block) => block.type !== "atomic");
+  const chars = textBlocks.reduce((total, block) => total + charLength(block.text), 0);
+  const words = textBlocks.reduce((total, block) => total + block.text.split(/\s+/).filter(Boolean).length, 0);
   const maxChars = options.maxBodyChars ?? ARTICLE_MAX_BODY_CHARS;
   if (chars > maxChars) add("article_body_too_long", `The body is ${chars} characters; Relay allows ${maxChars}`);
   if (blocks.length > ARTICLE_MAX_BLOCKS) {
     add("article_too_many_blocks", `The body has ${blocks.length} blocks; Relay allows ${ARTICLE_MAX_BLOCKS}`);
+  }
+
+  // Inline images: same checks as the cover, each one numbered in body order.
+  const imageFiles: ArticleImageInfo[] = [];
+  const inline = blocks.filter((block) => block.type === "atomic" && block.image);
+  if (inline.length > ARTICLE_MAX_IMAGES) {
+    add("article_too_many_images", `The body has ${inline.length} images; Relay allows ${ARTICLE_MAX_IMAGES}`);
+  }
+  for (const [position, block] of inline.entries()) {
+    const image = block.image!;
+    const label = `Inline image ${position + 1}`;
+    if (!image.path) {
+      add("article_image_path_required", `${label}: X uploads the file directly, so give a local file path (a URL alone is not enough)`);
+      continue;
+    }
+    const inspection = await inspectMedia({ ...image, kind: "image" });
+    if (!inspection.ok) {
+      add("article_image_unreadable", `${label}: ${inspection.error ?? "The file cannot be read"}`);
+      continue;
+    }
+    let typeOk = true;
+    if (inspection.mimeType && !(ARTICLE_IMAGE_TYPES as readonly string[]).includes(inspection.mimeType)) {
+      add("article_image_type_unsupported", `${label} (${image.path}): ${inspection.mimeType} is not supported; use JPEG, PNG or WebP`);
+      typeOk = false;
+    } else if (!inspection.mimeType) {
+      add("article_image_type_unknown", `${label} (${image.path}): cannot tell the file type from its name; use .jpg, .png or .webp`);
+      typeOk = false;
+    }
+    let sizeOk = true;
+    if (inspection.size === 0) {
+      add("article_image_empty", `${label} (${image.path}): the file is empty`);
+      sizeOk = false;
+    } else if (inspection.size > ARTICLE_IMAGE_MAX_BYTES) {
+      add(
+        "article_image_too_large",
+        `${label} (${image.path}): ${Math.round(inspection.size / 1024)} KB; the limit is ${Math.round(ARTICLE_IMAGE_MAX_BYTES / 1024)} KB`,
+      );
+      sizeOk = false;
+    }
+    const info: ArticleImageInfo = {
+      path: inspection.src,
+      ...(inspection.mimeType ? { mimeType: inspection.mimeType } : {}),
+      bytes: inspection.size,
+    };
+    if (typeOk && sizeOk) {
+      try {
+        const size = imageDimensions(await readFile(resolveMediaPath(image)));
+        if (size) {
+          info.width = size.width;
+          info.height = size.height;
+        }
+      } catch {
+        // Dimensions are informational; an unreadable file was already reported above.
+      }
+    }
+    imageFiles.push(info);
   }
 
   let cover: ArticleDraft["cover"];
@@ -181,7 +284,13 @@ export async function validateArticleDraft(
     }
   }
 
-  if (issues.length > 0) return { ok: false, issues, stats: { blocks: blocks.length, chars, words } };
+  const stats = {
+    blocks: blocks.length,
+    chars,
+    words,
+    ...(inline.length > 0 ? { images: inline.length, imageFiles } : {}),
+  };
+  if (issues.length > 0) return { ok: false, issues, stats };
   const normalized: ResolvedArticle = { title, blocks, ...(cover ? { cover } : {}) };
-  return { ok: true, issues, normalized, stats: { blocks: blocks.length, chars, words } };
+  return { ok: true, issues, normalized, stats };
 }

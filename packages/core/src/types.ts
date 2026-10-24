@@ -95,16 +95,43 @@ export type ArticleBlockType =
   | "unstyled"
   | "blockquote"
   | "unordered-list-item"
-  | "ordered-list-item";
+  | "ordered-list-item"
+  /** An inline image: text is a single space and `image` carries the file. */
+  | "atomic";
+
+/** An inline Article image. X uploads the file directly, so `path` is required. */
+export interface ArticleImage extends MediaItem {
+  /** Caption shown under the image on X (optional). */
+  caption?: string;
+}
 
 export interface ArticleBlock {
   type: ArticleBlockType;
   text: string;
+  /** Set on "atomic" blocks only. */
+  image?: ArticleImage;
 }
 
+export interface ArticleImageInput {
+  path?: string;
+  url?: string;
+  altText?: string;
+  caption?: string;
+}
+
+/** One body section: optional heading, then paragraphs, then an optional image. */
 export interface ArticleSection {
   heading?: string;
-  paragraphs: string[];
+  paragraphs?: string[];
+  image?: ArticleImageInput;
+}
+
+export interface ArticleImageInfo {
+  path: string;
+  mimeType?: string;
+  bytes: number;
+  width?: number;
+  height?: number;
 }
 
 /** Input for an X Article: give `body` (sections) or `bodyMarkdown`, not both. */
@@ -128,7 +155,7 @@ export interface ArticleValidationReport {
   ok: boolean;
   issues: ValidationIssue[];
   normalized?: ResolvedArticle;
-  stats?: { blocks: number; chars: number; words: number };
+  stats?: { blocks: number; chars: number; words: number; images?: number; imageFiles?: ArticleImageInfo[] };
 }
 
 export interface CreateArticleResult {

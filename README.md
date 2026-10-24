@@ -313,8 +313,8 @@ Fields (same for both tools):
 | Field | Type | Notes |
 | --- | --- | --- |
 | `title` | string | 1-100 characters. |
-| `body` | `[{ heading?: string, paragraphs: string[] }]` | Sections. A heading becomes a level-2 heading. Use this or `body_markdown`. |
-| `body_markdown` | string | `#` `##` `###` headings, `> ` quote, `- ` bullets, `1. ` numbers, blank line between paragraphs. Inline formatting is not applied. |
+| `body` | `[{ heading?: string, paragraphs?: string[], image?: { path, altText?, caption? } }]` | Sections, in order. A heading becomes a level-2 heading. An image sits after that section's heading and paragraphs; to put one between two paragraphs give it its own item (see below). Use this or `body_markdown`. |
+| `body_markdown` | string | `#` `##` `###` headings, `> ` quote, `- ` bullets, `1. ` numbers, blank line between paragraphs, and `![alt](path)` on its own line for an inline image. Inline text formatting is not applied. |
 | `cover` | `{ path: string, altText?: string }` | Optional. Local JPEG, PNG or WebP, up to 5 MB. A URL alone is not enough because X takes the file upload. |
 | `schedule_at` | ISO-8601 string | For example `2026-10-27T09:00:00+08:00`. |
 | `force` | boolean | `relay_article` only. Skips the duplicate guard. |
@@ -325,8 +325,49 @@ article is refused when it is already queued or was published in the last 30
 minutes unless `force` is true. If publishing fails after the draft was created,
 the error names the draft id; the draft stays in the X drafts.
 
+#### Inline body images
+
+Images can sit between paragraphs, not only as the cover. Two forms, same result:
+
+```json
+{
+  "title": "My article",
+  "body": [
+    { "paragraphs": ["Paragraph 1.", "Paragraph 2.", "Paragraph 3."] },
+    { "image": { "path": "C:\\Users\\User\\pics\\flow.png", "caption": "Optional caption" } },
+    { "paragraphs": ["Paragraph 4."] }
+  ]
+}
+```
+
+```text
+Paragraph 3.
+
+![alt text](C:\Users\User\pics\flow.png)
+
+Paragraph 4.
+```
+
+Markdown forms: `![alt](path)`, `![alt](<path with spaces>)`, and `![alt](path "caption")`.
+The text in brackets is the alt text; a caption is only shown when you give one.
+
+- Local file path required (X uploads the file): JPEG, PNG or WebP, up to 5 MB each,
+  at most 10 images per article. A URL alone is rejected.
+- `relay_article_validate` checks every file (exists, type, size) and returns
+  `stats.images` and `stats.imageFiles` (path, type, bytes, width, height). It uploads nothing.
+- `relay_article` uploads the cover and each inline image first, then creates one draft.
+  Each image becomes a DraftJS atomic block (text is one space) with an `image` entity
+  (`media_items: [{ media_category: "tweet_image", media_id }]`, optional `caption`).
+  If any upload or the draft call fails, nothing is published and the error says which
+  step failed (for example "Inline image 2 upload (path) failed: ...").
+- Issue codes: `article_image_path_required`, `article_image_unreadable`,
+  `article_image_type_unsupported`, `article_image_type_unknown`, `article_image_empty`,
+  `article_image_too_large`, `article_too_many_images`.
+- The X Article format has no alt-text field, so `altText` is kept by Relay but not sent to X.
+- Inline images need the `media.write` scope, like the cover.
+
 Limits that Relay enforces itself are conservative guesses, not published X
-numbers: title 100 characters, body 100,000 characters, 2,000 blocks.
+numbers: title 100 characters, body 100,000 characters, 2,000 blocks, 10 inline images.
 
 Example:
 

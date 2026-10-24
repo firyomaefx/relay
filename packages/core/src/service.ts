@@ -713,7 +713,7 @@ export class RelayService {
       });
     } else if (stored.account.mode === "live" && Array.isArray(stored.account.scopes) && stored.account.scopes.length > 0) {
       const scopes = stored.account.scopes;
-      const needed = ["tweet.write", ...(draft?.cover ? ["media.write"] : [])];
+      const needed = ["tweet.write", ...(draft?.cover || (report.stats?.images ?? 0) > 0 ? ["media.write"] : [])];
       for (const scope of needed) {
         if (!scopes.includes(scope)) {
           issues.push({
