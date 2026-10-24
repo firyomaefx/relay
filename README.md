@@ -1,4 +1,4 @@
-﻿# Relay
+# Relay
 
 **Self-hosted publishing for X, Threads and TikTok â€” with an MCP server and a local console.**
 
@@ -134,6 +134,39 @@ Read the log at `GET /api/threads/autoreply/log` (`{replies, flagged, windows}`)
 `relay_threads_autoreply` MCP tool. Toggle the persisted settings flag with
 `POST /api/threads/autoreply` and `{"enabled": false}`. If `DEEPSEEK_API_KEY` is missing Relay logs
 the skip and posts nothing â€” there is no fallback reply.
+
+### Comments beyond Threads (`relay_comments_new`, `relay_reply`)
+
+Built for a bot that wakes up on a schedule (Comment Reply Manager). The Relay side is plain code with no LLM: it fetches, de-duplicates and sorts comments, and the bot only spends effort on the ones that need a real answer.
+
+**`relay_comments_new`** (`platform` = `threads` | `instagram` | `youtube` | `all`, default `all`; `since_hours` 1-168, default 48; `limit` 1-100, default 20; `mark_seen` default `true`) returns only comments on your own posts that were not handed out before:
+`{platform, post_id, comment_id, author, text, created_at, post_caption_snippet, kind}`. `kind` comes from a code pre-filter:
+
+- `spam`: links, phone numbers, long repeated characters or words, many @mentions, known spam phrases. Flagged, never needs a reply (`spam_reason` says why).
+- `simple`: emoji only, "thanks", "nice", "ok", "tq bos", "mantap" and similar in English and Malay. Comes with a `suggested_template` (short Malay or Manglish thank-you, rotated, no emoji, no em dashes).
+- `needs_reply`: everything else, including anything with a question mark.
+
+With `mark_seen: true` the returned ids are written to the JSON store (`.data/comments.json`, a separate file so older Relay processes that are still running cannot wipe it), so each comment comes back once, even after a restart. `mark_seen: false` is a read-only peek. If more than `limit` comments are waiting, the rest stay unseen and `more_available` is `true`. `platforms[]` reports per platform `ok`, `not_connected`, `needs_reconnect` (the stored token lacks the comment scope, message says "needs reconnect for comments") or `error`; one platform failing never breaks the others. `relay_accounts` also shows a `comments` readiness block.
+
+**`relay_reply`** (`platform`, `comment_id`, `text`, optional `post_id`, optional `dry_run`) posts one reply: Threads (existing reply code), Instagram `POST /{comment-id}/replies`, YouTube `comments.insert` with `parentId`. Length limits: Threads 500, Instagram 2200, YouTube 10000. A comment id is never answered twice (replied ids are stored, and the Threads auto-reply log counts too); a repeat returns `comment_already_replied`. `dry_run: true` checks everything and sends nothing. Soft `warnings` flag an em dash or a disclaimer in the text.
+
+Reconnect needed once, so the new scopes are granted:
+
+- Instagram: `instagram_business_manage_comments` (the Meta app must have this permission added; Standard Access is enough for your own account, no App Review).
+- YouTube: `https://www.googleapis.com/auth/youtube.force-ssl` (add it to the OAuth consent screen scopes).
+- Threads already has `threads_read_replies` and `threads_manage_replies`.
+
+How little it does per poll:
+
+| Platform | Calls per poll | Cost |
+|---|---|---|
+| Threads | 1 post list + 1 conversation per post in the window | Graph API, no quota |
+| Instagram | 1 media list + 1 comments call per post in the window that has comments | Graph API, no quota |
+| YouTube | 1 `commentThreads.list` (whole channel, newest first, 2 pages max) + 1 `videos.list` for titles | 2 to 3 units per poll |
+
+YouTube quota (10,000 units per day by default): a poll every 10 minutes is about 300 to 450 units a day, a reply (`comments.insert`) is 50 units, so roughly 150 replies a day still fit next to it. An upload costs 1,600. Quota resets at midnight Pacific Time.
+
+Comments are read for posts published inside `since_hours` (YouTube: any video, newest comments first). The built-in Threads auto-reply (off in the supervisor setup) keeps its own 30-minute window; while it is on, `relay_comments_new` holds back posts whose window is still open so a comment is never answered twice.
 
 ## MCP server
 

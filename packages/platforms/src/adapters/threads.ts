@@ -470,6 +470,10 @@ export class ThreadsAdapter implements PlatformAdapter {
       const post = asObject(entry);
       const id = getString(post, "id");
       if (!id) continue;
+      // Posts older than the caller's window cannot hold new comments we care
+      // about, so skip their conversation call (saves one API call per post).
+      const publishedMs = Date.parse(getString(post, "timestamp") ?? "");
+      if (input.sinceMs !== undefined && Number.isFinite(publishedMs) && publishedMs < input.sinceMs) continue;
 
       const conversationJson = await this.readFetch(
         ctx,

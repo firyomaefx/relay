@@ -8,4 +8,5 @@ export * from "./lock.js";
 export * from "./validation.js";
 export * from "./article.js";
 export * from "./autoreply.js";
+export * from "./comments.js";
 export * from "./service.js";

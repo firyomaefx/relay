@@ -164,6 +164,37 @@ const threadsReplyInputSchema = z.object({
   text: z.string().min(1).max(500).describe("Reply text (1-500 characters)."),
 });
 
+const commentsNewInputSchema = z.object({
+  platform: z
+    .enum(["threads", "instagram", "youtube", "all"])
+    .optional()
+    .describe('Which platform to check: "threads", "instagram", "youtube" or "all" (default all).'),
+  since_hours: z
+    .number()
+    .int()
+    .min(1)
+    .max(168)
+    .optional()
+    .describe("Only posts and comments from the last N hours (1-168, default 48)."),
+  limit: z.number().int().min(1).max(100).optional().describe("Max comments to return (1-100, default 20)."),
+  mark_seen: z
+    .boolean()
+    .optional()
+    .describe("Record the returned comments as seen so they are never returned again (default true). Use false for a read-only peek."),
+});
+
+const replyInputSchema = z.object({
+  platform: z.enum(["threads", "instagram", "youtube"]).describe('Platform of the comment: "threads", "instagram" or "youtube".'),
+  comment_id: z.string().min(1).describe("Id of the comment to reply to, as returned by relay_comments_new."),
+  text: z
+    .string()
+    .min(1)
+    .max(10000)
+    .describe("Reply text. Limits: Threads 500, Instagram 2200, YouTube 10000 characters."),
+  post_id: z.string().optional().describe("Optional id of the post the comment belongs to (kept in the reply log)."),
+  dry_run: z.boolean().optional().describe("true = check everything but send nothing and record nothing."),
+});
+
 const articleInputSchema = z.object({
   title: z.string().describe("Article title (1-100 characters)."),
   body: z
@@ -282,6 +313,10 @@ const HINTS = {
   articleValidate: "Fix the article and call relay_article_validate again.",
   delete:
     "Call relay_queue for job ids and relay_history for record ids and post ids. Published deletes need confirm: true.",
+  commentsNew:
+    "Call relay_accounts to see which platforms are connected and whether any need a reconnect for comments.",
+  commentsReply:
+    "Call relay_comments_new to get comment ids. A comment can only be replied to once. If the error says needs reconnect for comments, reconnect that platform with relay_connect.",
   reply:
     "Call relay_threads_comments to find a comment id, confirm Threads is connected with the threads_manage_replies scope, then call relay_threads_reply. Nothing is posted unless this tool is called explicitly.",
 } as const;
@@ -316,7 +351,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     },
     async () =>
       safely(async () => {
-        const [accounts, platforms] = await Promise.all([relay.accounts(), relay.platformStatuses()]);
+        const [accounts, platforms, comments] = await Promise.all([relay.accounts(), relay.platformStatuses(), relay.commentsStatus()]);
         const credentials = relay.credentialInfos();
         const liveCount = platforms.filter((platform) => platform.live).length;
 
@@ -334,6 +369,11 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           lines.push(`- ${formatStatus(platform)}`);
           lines.push(`  next: ${nextStep(platform, relay.consoleUrl)}`);
         }
+        const commentNotes = comments.filter((entry) => entry.status === "needs_reconnect");
+        if (commentNotes.length > 0) {
+          lines.push("");
+          for (const entry of commentNotes) lines.push(`Comments: ${entry.message}`);
+        }
 
         return textResult(lines.join("\n"), {
           mock: relay.isMockForced,
@@ -342,6 +382,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           accounts,
           platforms,
           credentials,
+          comments,
         });
       }, HINTS.service),
   );
@@ -685,6 +726,62 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           mock: result.mock,
         });
       }, HINTS.reply),
+  );
+
+  server.registerTool(
+    "relay_comments_new",
+    {
+      title: "New comments on my posts",
+      description:
+        "Comments on the connected accounts' OWN posts (Threads, Instagram, YouTube) that have not been handed out yet, each pre-filtered in code with no AI: kind is 'spam' (links, repeated characters, spam words; never reply), 'simple' (emoji only, thanks, nice, ok; comes with a suggested_template) or 'needs_reply'. With mark_seen true (default) the returned comments are recorded so each one is returned only once, even after a restart. Never posts or replies. An account whose token lacks the comment scope is reported as 'needs reconnect for comments' in platforms[] instead of failing. YouTube costs about 2-3 quota units per call.",
+      inputSchema: commentsNewInputSchema.shape,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async (args) =>
+      safely(async () => {
+        const result = await relay.newComments({
+          platform: args.platform ?? "all",
+          sinceHours: args.since_hours,
+          limit: args.limit,
+          markSeen: args.mark_seen,
+        });
+        const lines = [
+          `${result.comments.length} new comment(s): ${result.counts.needs_reply} need a reply, ${result.counts.simple} simple, ${result.counts.spam} spam.${result.more_available ? " More are waiting; call again." : ""}`,
+          result.mark_seen ? "Marked as seen." : "Read-only peek: nothing marked as seen.",
+          "Nothing was posted or replied to.",
+        ];
+        for (const entry of result.platforms) {
+          if (entry.status !== "ok" && entry.status !== "not_connected") lines.push(`- ${entry.platform}: ${entry.message ?? entry.status}`);
+        }
+        return textResult(lines.join("\n"), result);
+      }, HINTS.commentsNew),
+  );
+
+  server.registerTool(
+    "relay_reply",
+    {
+      title: "Reply to a comment",
+      description:
+        "EXPLICIT ACTION ONLY: post one reply to one comment on Threads, Instagram or YouTube. The same comment_id is never replied to twice (a second call returns comment_already_replied). Validates length per platform (Threads 500, Instagram 2200, YouTube 10000). dry_run true checks everything and sends nothing. Needs the comment scope on the stored token; otherwise the error says 'needs reconnect for comments'. Mock mode simulates the reply. YouTube costs 50 quota units per reply.",
+      inputSchema: replyInputSchema.shape,
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    async (args) =>
+      safely(async () => {
+        const result = await relay.replyToComment({
+          platform: args.platform,
+          commentId: args.comment_id,
+          text: args.text,
+          postId: args.post_id,
+          dryRun: args.dry_run,
+        });
+        const summary = result.dry_run
+          ? `Dry run OK: a ${result.platform} reply to comment ${result.comment_id} (${result.length}/${result.max_length} chars) would be sent. Nothing was sent.`
+          : result.mock
+            ? `Simulated a ${result.platform} reply to comment ${result.comment_id}; no real API call was made.`
+            : `Posted a ${result.platform} reply to comment ${result.comment_id}.${result.permalink ? ` ${result.permalink}` : ""}`;
+        return textResult(result.warnings.length > 0 ? `${summary}\nWarning: ${result.warnings.join(" ")}` : summary, result);
+      }, HINTS.commentsReply),
   );
 
   server.registerTool(

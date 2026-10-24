@@ -441,9 +441,33 @@ export interface ThreadsAutoReplyState extends ThreadsAutoReplyLog {
   seenPostIds: string[];
 }
 
+/** One comment on one of the connected account's own posts (Threads, Instagram, YouTube). */
+export interface OwnComment {
+  platform: "threads" | "instagram" | "youtube";
+  postId: string;
+  commentId: string;
+  author: string;
+  text: string;
+  createdAt: string;
+  postCaption?: string;
+}
+
+export interface OwnCommentsInput {
+  account: Account;
+  tokens: OAuthTokens | null;
+  /** Epoch ms. Only posts/comments newer than this are wanted. */
+  sinceMs: number;
+  /** Max own posts (or videos) to look at. */
+  limitPosts: number;
+  /** Stop collecting after about this many comments. */
+  maxComments: number;
+}
+
 export interface ThreadsCommentsInput {
   account: Account;
   tokens: OAuthTokens | null;
+  /** Epoch ms. When set, posts published before it are listed but their conversation is not fetched. */
+  sinceMs?: number;
   /** Maximum number of recent posts to inspect (the conversation is read for each). */
   limitPosts: number;
 }
@@ -475,6 +499,8 @@ export interface PlatformAdapter {
   refresh?(ctx: AdapterContext, tokens: OAuthTokens): Promise<OAuthTokens>;
   /** Read-only: recent posts plus their replies. Currently implemented by Threads. */
   readComments?(ctx: AdapterContext, input: ThreadsCommentsInput): Promise<ThreadsCommentsResult>;
+  /** Read-only: comments on the account's own recent posts. Implemented by Instagram and YouTube. */
+  readOwnComments?(ctx: AdapterContext, input: OwnCommentsInput): Promise<OwnComment[]>;
   /** Read-only: the account's own recent posts (used to discover newly published posts). */
   listOwnPosts?(ctx: AdapterContext, input: ThreadsPostsInput): Promise<ThreadsOwnPost[]>;
   /**
