@@ -45,6 +45,11 @@ export interface PlatformOptions {
    */
   tiktokAutoAddMusic?: boolean;
   disableComment?: boolean;
+  /**
+   * Threads: publish the parts as a reply chain under an existing PUBLISHED
+   * post id (part 1 replies to it, part 2 replies to part 1, ...).
+   */
+  replyToId?: string;
   /** X: quote-tweet an existing post by id. */
   quotePostId?: string;
   /** YouTube: video visibility. Defaults to public. */
@@ -77,6 +82,9 @@ export interface PostDraft {
   /** ISO-8601 timestamp. When in the future the post is queued instead of published. */
   scheduleAt?: string;
   options?: Partial<Record<PlatformId, PlatformOptions>>;
+  /** Threads shorthand for options.threads.replyToId (alias: parentPostId). */
+  replyToId?: string;
+  parentPostId?: string;
 }
 
 export interface ResolvedPart {

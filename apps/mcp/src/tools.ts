@@ -80,6 +80,10 @@ const platformOptionsSchema = z.object({
       "TikTok publishing path: direct posts to the profile (needs an audited app for public posts); draft uploads the video to the TikTok inbox for review/editing (works while unaudited).",
     ),
   quotePostId: z.string().optional().describe("X only: quote an existing post by its id."),
+  replyToId: z
+    .string()
+    .optional()
+    .describe("Threads only: publish the parts as a reply chain under this existing PUBLISHED post id (part 1 replies to it)."),
   youtubePrivacy: z.enum(["public", "unlisted", "private"]).optional().describe("YouTube video visibility (default public)."),
   youtubeTitle: z.string().optional().describe("YouTube video title (max 100 chars; defaults to the first line of text)."),
   youtubeDescription: z.string().optional().describe("YouTube: text prepended to the post text in the description."),
