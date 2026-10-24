@@ -502,3 +502,7 @@ See [docs/ALWAYS-ON.md](docs/ALWAYS-ON.md) for details.
 ## License
 
 MIT
+
+## Public media (Instagram, Threads, TikTok photos)
+
+Relay serves one folder publicly at `https://relay.duitpoket.fun/media/<file>`: `C:\Users\User\relay-media` (set by `RELAY_MEDIA_DIR` in `tools/relay-supervisor.ps1`; default is `.data/media`). Only jpg, jpeg, png, webp, mp4, mov, no listing, no sub-folders. Pass the local path (for example `C:\Users\User\relay-media\pic.jpg`) as media and Relay builds the URL (needs `RELAY_PUBLIC_MEDIA_BASE_URL`, which the supervisor sets). Instagram needs JPEG.

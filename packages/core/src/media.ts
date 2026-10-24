@@ -85,7 +85,8 @@ export function mediaPublicUrl(item: MediaItem, baseUrl: string | null, mediaDir
   if (!item.path || !baseUrl) return null;
   const resolved = resolveMediaPath(item);
   const root = path.resolve(mediaDir);
-  if (!resolved.startsWith(root + path.sep)) return null;
+  const rel = path.relative(root, resolved);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel) || rel.includes(path.sep)) return null;
   const name = path.basename(resolved);
   return `${baseUrl.replace(/\/+$/, "")}/media/${encodeURIComponent(name)}`;
 }
