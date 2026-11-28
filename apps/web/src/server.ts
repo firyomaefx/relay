@@ -1884,14 +1884,18 @@ async function serveStatic(
   if (!allowHtml && extension === ".html") return false;
   const fileName = path.basename(filePath);
   const loginScript = fileName === "login.js" || fileName === "customer-login.js";
+  // Console assets are not content-hashed, so they must revalidate: an
+  // "immutable" year-long cache kept serving an old app.js after a deploy and
+  // the new UI (e.g. the Email tab) silently did nothing.
+  const revalidates = loginScript || fileName === "app.js" || fileName === "styles.css" || fileName === "cloud-admin.js";
   // Versioned static assets can be cached at the CDN and in the browser.
-  // Login scripts revalidate so a password page can never run an older
-  // Turnstile-less copy from cache. HTML stays no-store.
+  // Login/console scripts revalidate so a deploy is picked up on the next load.
+  // HTML stays no-store.
   return sendFile(req, res, filePath, {
     html: extension === ".html",
     cacheControl: extension === ".html"
       ? "no-store"
-      : loginScript
+      : revalidates
         ? "no-cache"
         : "public, max-age=31536000, immutable",
   });
