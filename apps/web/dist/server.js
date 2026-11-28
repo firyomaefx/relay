@@ -20,6 +20,7 @@ import { createCheckoutSession, loadStripeConfig, stripeReady, topupPlan, TOPUP_
 import { centsToMilliUSD, createPolarCheckout, loadPolarConfig, verifyPolarWebhook } from "./polar.js";
 import { sendEmail, waitlistConfirmationEmail, maybeSendTopupReceiptEmail, runLowBalanceChecksForActiveCustomers, approveWaitlistAndInvite, waitlistAutoApproveEnabled, maybeSendOperatorAutomationDigest, maybeSendOperatorRevenueDigest, maybeAutoEnableThreadsAutoReply, afterCustomerTopupCredit, bootstrapCustomerAfterSetup, processPendingWaitlistAutoApprovals, runOnboardingTopupNudges, maybeEnsureBrevoInboundWebhook, recordTenantSchedulerPulse, tenantSchedulerPulseStatus, } from "@relay/cloud";
 import { SessionManager } from "./auth.js";
+import { createAccessSso } from "./access-sso.js";
 import { CustomerAuth, LoginThrottle, hashCustomerPassword, hashInviteToken, verifyCustomerPassword, } from "./customer-auth.js";
 import { readConfig } from "./config.js";
 import { buildWaitlistCreatedPayload, loadWaitlistWebhookConfig, notifyWaitlistCreated } from "./waitlist-webhook.js";
@@ -156,7 +157,10 @@ const MEDIA_KINDS_BY_EXTENSION = {
     ".webm": "video",
 };
 const loginThrottle = new LoginThrottle();
-async function resolveRequestSession(req, deps) {
+async function resolveRequestSession(req, deps, accessIdentity) {
+    // Cloudflare Access already proved who the visitor is; treat it as the operator.
+    if (accessIdentity)
+        return { kind: "operator" };
     if (deps.session.enabled && deps.session.authenticated(req))
         return { kind: "operator" };
     if (deps.customerAuth.enabled && deps.cloudAdmin) {
@@ -270,7 +274,17 @@ async function handleRequest(req, res, deps) {
             throw new RelayError("Cross-origin request refused.", "origin_refused", undefined, 403);
         }
     }
-    const requestSession = await resolveRequestSession(req, deps);
+    const accessIdentity = deps.accessSso ? await deps.accessSso.authenticate(req) : null;
+    const requestSession = await resolveRequestSession(req, deps, accessIdentity);
+    // Access covers /admin and /api/cloud/admin only. Once it has proved the
+    // operator's identity, bridge the rest of the console (/api/*, static) by
+    // issuing the usual signed console cookie, without asking for the password.
+    if (accessIdentity
+        && deps.session.enabled
+        && !deps.session.authenticated(req)
+        && !res.hasHeader("set-cookie")) {
+        res.setHeader("Set-Cookie", deps.session.cookieHeader());
+    }
     if (method === "POST" &&
         segments.length === 4 &&
         segments[0] === "api" &&
@@ -1706,6 +1720,7 @@ export async function startServer(options = {}) {
     const logger = options.logger ?? ((message) => console.log(`[relay] ${message}`));
     const publicDir = options.publicDir ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public");
     const session = new SessionManager(password);
+    const accessSso = options.accessSso !== undefined ? options.accessSso : createAccessSso(env, logger);
     const secureCookies = /^https:/i.test(env.RELAY_PUBLIC_URL?.trim() ?? "") || env.NODE_ENV === "production";
     const customerAuth = new CustomerAuth(env.RELAY_CUSTOMER_SESSION_SECRET, { secure: secureCookies });
     if (!customerAuth.enabled)
@@ -1742,6 +1757,7 @@ export async function startServer(options = {}) {
     }
     const server = createServer(createHandler({
         session,
+        accessSso,
         customerAuth,
         tenantManager,
         logger,

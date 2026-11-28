@@ -54,6 +54,7 @@ import {
   tenantSchedulerPulseStatus,
 } from "@relay/cloud";
 import { SessionManager } from "./auth.js";
+import { createAccessSso, type AccessIdentity, type AccessSso } from "./access-sso.js";
 import {
   CustomerAuth,
   LoginThrottle,
@@ -213,6 +214,8 @@ export interface StartServerOptions {
   forceMock?: boolean;
   consoleUrl?: string;
   password?: string | null;
+  /** Cloudflare Access SSO; defaults to the RELAY_ACCESS_* environment. */
+  accessSso?: AccessSso | null;
   env?: NodeJS.ProcessEnv;
   logger?: (message: string) => void;
   publicDir?: string;
@@ -233,6 +236,8 @@ type RequestSession =
 
 interface HandlerDeps {
   session: SessionManager;
+  /** Cloudflare Access SSO (null when not configured). */
+  accessSso?: AccessSso | null;
   customerAuth: CustomerAuth;
   tenantManager?: TenantManager;
   logger: (message: string) => void;
@@ -247,7 +252,13 @@ interface HandlerDeps {
 
 const loginThrottle = new LoginThrottle();
 
-async function resolveRequestSession(req: IncomingMessage, deps: HandlerDeps): Promise<RequestSession | null> {
+async function resolveRequestSession(
+  req: IncomingMessage,
+  deps: HandlerDeps,
+  accessIdentity?: AccessIdentity | null,
+): Promise<RequestSession | null> {
+  // Cloudflare Access already proved who the visitor is; treat it as the operator.
+  if (accessIdentity) return { kind: "operator" };
   if (deps.session.enabled && deps.session.authenticated(req)) return { kind: "operator" };
   if (deps.customerAuth.enabled && deps.cloudAdmin) {
     const token = deps.customerAuth.sessionFromRequest(req);
@@ -372,7 +383,19 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
       throw new RelayError("Cross-origin request refused.", "origin_refused", undefined, 403);
     }
   }
-  const requestSession = await resolveRequestSession(req, deps);
+  const accessIdentity = deps.accessSso ? await deps.accessSso.authenticate(req) : null;
+  const requestSession = await resolveRequestSession(req, deps, accessIdentity);
+  // Access covers /admin and /api/cloud/admin only. Once it has proved the
+  // operator's identity, bridge the rest of the console (/api/*, static) by
+  // issuing the usual signed console cookie, without asking for the password.
+  if (
+    accessIdentity
+    && deps.session.enabled
+    && !deps.session.authenticated(req)
+    && !res.hasHeader("set-cookie")
+  ) {
+    res.setHeader("Set-Cookie", deps.session.cookieHeader());
+  }
 
   if (
     method === "POST" &&
@@ -1896,6 +1919,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
   const publicDir =
     options.publicDir ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public");
   const session = new SessionManager(password);
+  const accessSso = options.accessSso !== undefined ? options.accessSso : createAccessSso(env, logger);
   const secureCookies = /^https:/i.test(env.RELAY_PUBLIC_URL?.trim() ?? "") || env.NODE_ENV === "production";
   const customerAuth = new CustomerAuth(env.RELAY_CUSTOMER_SESSION_SECRET, { secure: secureCookies });
   if (!customerAuth.enabled) logger("customer auth disabled: RELAY_CUSTOMER_SESSION_SECRET missing or shorter than 32 chars");
@@ -1930,6 +1954,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
   const server = createServer(
     createHandler({
       session,
+      accessSso,
       customerAuth,
       tenantManager,
       logger,
