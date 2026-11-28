@@ -18,7 +18,7 @@ import { createConnectSession, lookupConnectSession, verifyConnectSession } from
 import { r2MediaConfig, uploadR2Media } from "./r2.js";
 import { createCheckoutSession, loadStripeConfig, stripeReady, topupPlan, TOPUP_PLANS, verifyStripeSignature } from "./billing.js";
 import { centsToMilliUSD, createPolarCheckout, loadPolarConfig, verifyPolarWebhook } from "./polar.js";
-import { sendEmail, waitlistConfirmationEmail, maybeSendTopupReceiptEmail, runLowBalanceChecksForActiveCustomers, approveWaitlistAndInvite, waitlistAutoApproveEnabled, maybeSendOperatorAutomationDigest, maybeSendOperatorRevenueDigest, maybeAutoEnableThreadsAutoReply, afterCustomerTopupCredit, bootstrapCustomerAfterSetup, processPendingWaitlistAutoApprovals, runOnboardingTopupNudges, maybeEnsureBrevoInboundWebhook, recordTenantSchedulerPulse, tenantSchedulerPulseStatus, } from "@relay/cloud";
+import { sendEmail, waitlistConfirmationEmail, maybeSendTopupReceiptEmail, runLowBalanceChecksForActiveCustomers, approveWaitlistAndInvite, waitlistAutoApproveEnabled, maybeSendOperatorAutomationDigest, maybeSendOperatorRevenueDigest, maybeAutoEnableThreadsAutoReply, afterCustomerTopupCredit, bootstrapCustomerAfterSetup, processPendingWaitlistAutoApprovals, runOnboardingTopupNudges, maybeEnsureBrevoInboundWebhook, parseEmailFrom, recordTenantSchedulerPulse, tenantSchedulerPulseStatus, } from "@relay/cloud";
 import { SessionManager } from "./auth.js";
 import { createAccessSso } from "./access-sso.js";
 import { CustomerAuth, LoginThrottle, hashCustomerPassword, hashInviteToken, verifyCustomerPassword, } from "./customer-auth.js";
@@ -1330,7 +1330,7 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
                 brevoMode: body.brevoMode === "campaign" ? "campaign" : "transactional",
                 sender: body.sender && typeof body.sender === "object"
                     ? body.sender
-                    : undefined,
+                    : defaultEmailSender(),
                 recipients: body.recipients && typeof body.recipients === "object" ? body.recipients : undefined,
                 scheduleAt: typeof body.scheduleAt === "string" ? body.scheduleAt : undefined,
                 tags: Array.isArray(body.tags) ? body.tags.filter((tag) => typeof tag === "string") : undefined,
@@ -1708,6 +1708,18 @@ function normalizeDisplayHost(host) {
     if (host.includes(":") && !host.startsWith("["))
         return `[${host}]`;
     return host;
+}
+/**
+ * Brevo campaigns require an explicit sender. The email library UI only asks
+ * for list IDs, so default the sender to RELAY_EMAIL_FROM (which must be a
+ * verified sender in Brevo).
+ */
+function defaultEmailSender() {
+    const from = process.env.RELAY_EMAIL_FROM?.trim() ?? "";
+    if (!from)
+        return undefined;
+    const parsed = parseEmailFrom(from);
+    return parsed.email ? parsed : undefined;
 }
 /**
  * Starts the Relay console. The returned `close` stops the HTTP listener, the

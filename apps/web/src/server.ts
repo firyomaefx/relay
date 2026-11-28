@@ -50,6 +50,7 @@ import {
   processPendingWaitlistAutoApprovals,
   runOnboardingTopupNudges,
   maybeEnsureBrevoInboundWebhook,
+  parseEmailFrom,
   recordTenantSchedulerPulse,
   tenantSchedulerPulseStatus,
 } from "@relay/cloud";
@@ -1479,7 +1480,7 @@ async function handleApi(
         sender:
           body.sender && typeof body.sender === "object"
             ? (body.sender as { email?: string; id?: number; name?: string })
-            : undefined,
+            : defaultEmailSender(),
         recipients: body.recipients && typeof body.recipients === "object" ? (body.recipients as never) : undefined,
         scheduleAt: typeof body.scheduleAt === "string" ? body.scheduleAt : undefined,
         tags: Array.isArray(body.tags) ? body.tags.filter((tag) => typeof tag === "string") : undefined,
@@ -1905,6 +1906,18 @@ function normalizeDisplayHost(host: string): string {
   if (host === "" || host === "0.0.0.0" || host === "::" || host === "::0") return "127.0.0.1";
   if (host.includes(":") && !host.startsWith("[")) return `[${host}]`;
   return host;
+}
+
+/**
+ * Brevo campaigns require an explicit sender. The email library UI only asks
+ * for list IDs, so default the sender to RELAY_EMAIL_FROM (which must be a
+ * verified sender in Brevo).
+ */
+function defaultEmailSender(): { email: string; name?: string } | undefined {
+  const from = process.env.RELAY_EMAIL_FROM?.trim() ?? "";
+  if (!from) return undefined;
+  const parsed = parseEmailFrom(from);
+  return parsed.email ? parsed : undefined;
 }
 
 /**
