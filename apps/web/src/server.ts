@@ -1405,6 +1405,14 @@ async function handleApi(
     const label = typeof body.label === "string" && body.label.trim() ? body.label.trim() : undefined;
     const requestedId = typeof body.accountId === "string" && body.accountId.trim() ? body.accountId.trim() : undefined;
     const accountId = requestedId ?? (body.addAccount === true ? `acct_${randomUUID()}` : undefined);
+    if (platform === "brevo" && typeof body.apiKey === "string" && body.apiKey.trim()) {
+      const account = await relay.connectWithApiKey("brevo", body.apiKey.trim(), {
+        ...(label ? { label } : {}),
+        ...(accountId ? { accountId } : {}),
+      });
+      sendJson(res, 200, { mode: "connected", account });
+      return;
+    }
     const result = await relay.beginConnect(platform, {
       ...(redirectBase ? { redirectBase } : {}),
       ...(label ? { label } : {}),
