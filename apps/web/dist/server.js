@@ -1715,7 +1715,7 @@ function normalizeDisplayHost(host) {
  * verified sender in Brevo).
  */
 function defaultEmailSender() {
-    const from = process.env.RELAY_EMAIL_FROM?.trim() ?? "";
+    const from = (process.env.RELAY_BREVO_SENDER?.trim() || process.env.RELAY_EMAIL_FROM?.trim()) ?? "";
     if (!from)
         return undefined;
     const parsed = parseEmailFrom(from);

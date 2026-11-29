@@ -1914,7 +1914,7 @@ function normalizeDisplayHost(host: string): string {
  * verified sender in Brevo).
  */
 function defaultEmailSender(): { email: string; name?: string } | undefined {
-  const from = process.env.RELAY_EMAIL_FROM?.trim() ?? "";
+  const from = (process.env.RELAY_BREVO_SENDER?.trim() || process.env.RELAY_EMAIL_FROM?.trim()) ?? "";
   if (!from) return undefined;
   const parsed = parseEmailFrom(from);
   return parsed.email ? parsed : undefined;
