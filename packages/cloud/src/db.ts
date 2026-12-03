@@ -909,7 +909,9 @@ export class CloudStore {
 
   verifyPendingRegistration(tokenHash: string): PendingRegistration | null {
     const entry = this.getPendingRegistrationByTokenHash(tokenHash);
-    if (!entry || entry.status !== "unverified" || entry.emailVerifiedAt) return null;
+    if (!entry) return null;
+    if (entry.status === "pending_approval") return entry;
+    if (entry.status !== "unverified" || entry.emailVerifiedAt) return null;
     const row = this.db.prepare("SELECT verification_expires_at FROM pending_registrations WHERE id = ?").get(entry.id) as { verification_expires_at?: string } | undefined;
     if (!row?.verification_expires_at || Date.parse(row.verification_expires_at) < Date.now()) return null;
     this.db.prepare("UPDATE pending_registrations SET status = 'pending_approval', email_verified_at = ? WHERE id = ?").run(new Date().toISOString(), entry.id);
