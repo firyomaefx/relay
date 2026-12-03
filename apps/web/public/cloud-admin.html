@@ -104,7 +104,28 @@
   <section class="card">
     <div class="waitlist-toolbar">
       <div>
-        <h2 style="margin-bottom:4px">1. Waitlist</h2>
+        <h2 style="margin-bottom:4px">1. Registrations</h2>
+        <div class="muted" id="registrationCounts">Loading registrations…</div>
+      </div>
+      <div>
+        <label for="registrationFilter" style="margin:0 0 4px">Filter</label>
+        <select id="registrationFilter">
+          <option value="pending_approval">Waiting for approval</option>
+          <option value="unverified">Email unverified</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="">All</option>
+        </select>
+      </div>
+    </div>
+    <div id="registrations" class="muted">Loading registrations…</div>
+    <div id="registrationResult" class="muted" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card">
+    <div class="waitlist-toolbar">
+      <div>
+        <h2 style="margin-bottom:4px">2. Waitlist</h2>
         <div class="muted" id="waitlistCounts">Loading requests…</div>
       </div>
       <div>
@@ -123,7 +144,7 @@
   </section>
 
   <section class="card">
-    <h2>2. Customers</h2>
+    <h2>3. Customers</h2>
     <label for="customer">Customer</label>
     <select id="customer"></select>
     <div id="summary" class="muted" style="margin-top:12px">Choose a customer.</div>
@@ -139,7 +160,7 @@
   </section>
 
   <section class="card">
-    <h2>3. Billing tools</h2>
+    <h2>4. Billing tools</h2>
     <p class="muted" style="margin:0 0 12px">Manual top-ups plus Stripe or Polar checkout.</p>
     <label for="amount">Amount (milliUSD; 1000 = $1.00)</label>
     <input id="amount" type="number" min="1" step="1" placeholder="e.g. 10000 = $10">
@@ -153,6 +174,6 @@
     <p id="message" class="muted"></p>
   </section>
 </main>
-<script src="/cloud-admin.js?v=20261117owner" defer></script>
+<script src="/cloud-admin.js?v=20261203reg" defer></script>
 </body>
 </html>

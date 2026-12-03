@@ -247,6 +247,7 @@ Production currently has **no live payment provider configured**. The Billing sc
 - `relay_cloud_accounts` reports the single slot; a second account is rejected.
 - `relay_post` accepts `account_ids` for future compatibility, but the current release has one account per platform.
 - Auto-reply currently runs on the primary Threads account only.
+- Temporary grant registration: **`/register`** collects email and password, verifies email, then waits for manual approval. See [temporary registration](docs/operations/temporary-registration.md).
 
 ### Automatic Threads replies
 

@@ -188,6 +188,57 @@ export function registrationConfirmationEmail(input: { name: string }): EmailMes
   };
 }
 
+export function registrationVerificationEmail(input: { name: string; verifyUrl: string }): EmailMessage {
+  const name = input.name.trim() || "there";
+  const text = [
+    `Hi ${name},`,
+    "",
+    "Confirm your email address to finish your Relay Cloud registration.",
+    "",
+    input.verifyUrl,
+    "",
+    "After you verify, a person reviews your registration. If approved, you can sign in with the email and password you chose. No card is required.",
+    "",
+    "If you did not create this registration, ignore this email.",
+    "",
+    "— Relay",
+  ].join("\n");
+  return {
+    to: "",
+    subject: "Verify your Relay Cloud registration",
+    text,
+    html: layout("Verify your email.", `<p style="margin:0 0 12px">Hi ${escapeHtml(name)},</p>
+      <p style="margin:0 0 12px">Confirm your email address to finish your Relay Cloud registration.</p>
+      <p style="margin:0 0 18px"><a href="${escapeHtml(input.verifyUrl)}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#111;color:#fff;text-decoration:none">Verify my email</a></p>
+      <p style="margin:0 0 12px">After you verify, a person reviews your registration. If approved, you can sign in with the email and password you chose. No card is required.</p>
+      <p style="margin:0;color:#666">If you did not create this registration, ignore this email.</p>`),
+  };
+}
+
+export function registrationApprovedEmail(input: { name: string; loginUrl: string }): EmailMessage {
+  const name = input.name.trim() || "there";
+  const text = [
+    `Hi ${name},`,
+    "",
+    "Your Relay Cloud registration is approved. Your account is active.",
+    "",
+    `Sign in with the email and password you chose: ${input.loginUrl}`,
+    "",
+    "You get the normal starter setup: one account per platform and starter credit. Multi-account is coming soon.",
+    "",
+    "— Relay",
+  ].join("\n");
+  return {
+    to: "",
+    subject: "Your Relay Cloud account is approved",
+    text,
+    html: layout("Your account is approved.", `<p style="margin:0 0 12px">Hi ${escapeHtml(name)},</p>
+      <p style="margin:0 0 12px">Your Relay Cloud registration is approved. Your account is active.</p>
+      <p style="margin:0 0 18px"><a href="${escapeHtml(input.loginUrl)}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#111;color:#fff;text-decoration:none">Sign in to Relay Cloud</a></p>
+      <p style="margin:0">Use the email and password you chose at registration. You get one account per platform and starter credit; multi-account is coming soon.</p>`),
+  };
+}
+
 export function waitlistConfirmationEmail(input: {
   name: string;
   position: number;

@@ -105,6 +105,19 @@ export interface WaitlistEntry {
   rejectedAt: string | null;
 }
 
+export type PendingRegistrationStatus = "unverified" | "pending_approval" | "approved" | "rejected";
+
+export interface PendingRegistration {
+  id: string;
+  name: string;
+  email: string;
+  status: PendingRegistrationStatus;
+  createdAt: string;
+  emailVerifiedAt: string | null;
+  approvedCustomerId: string | null;
+  decidedAt: string | null;
+}
+
 export interface ApiKeyIdentity {
   customer: Customer;
   key: ApiKeyRecord;
@@ -192,6 +205,22 @@ function toWaitlist(row: Record<string, unknown>): WaitlistEntry {
     createdAt: String(row.created_at),
     approvedAt: row.approved_at == null ? null : String(row.approved_at),
     rejectedAt: row.rejected_at == null ? null : String(row.rejected_at),
+  };
+}
+
+function toPendingRegistration(row: Record<string, unknown>): PendingRegistration {
+  const raw = String(row.status);
+  const status: PendingRegistrationStatus =
+    raw === "pending_approval" || raw === "approved" || raw === "rejected" ? raw : "unverified";
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    email: String(row.email),
+    status,
+    createdAt: String(row.created_at),
+    emailVerifiedAt: row.email_verified_at == null ? null : String(row.email_verified_at),
+    approvedCustomerId: row.approved_customer_id == null ? null : String(row.approved_customer_id),
+    decidedAt: row.decided_at == null ? null : String(row.decided_at),
   };
 }
 
@@ -321,6 +350,21 @@ export class CloudStore {
         rejected_at TEXT
       );
       CREATE INDEX IF NOT EXISTS waitlist_status_created ON waitlist(status, created_at);
+      CREATE TABLE IF NOT EXISTS pending_registrations (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        email_normalized TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        verification_token_hash TEXT NOT NULL UNIQUE,
+        verification_expires_at TEXT NOT NULL,
+        email_verified_at TEXT,
+        status TEXT NOT NULL DEFAULT 'unverified',
+        created_at TEXT NOT NULL,
+        approved_customer_id TEXT REFERENCES customers(id),
+        decided_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS pending_registrations_status_created ON pending_registrations(status, created_at);
       CREATE TABLE IF NOT EXISTS customer_invites (
         id TEXT PRIMARY KEY,
         customer_id TEXT NOT NULL REFERENCES customers(id),
@@ -805,6 +849,90 @@ export class CloudStore {
   getWaitlist(id: string): WaitlistEntry | null {
     const row = this.db.prepare("SELECT * FROM waitlist WHERE id = ?").get(id) as Record<string, unknown> | undefined;
     return row ? toWaitlist(row) : null;
+  }
+
+  createPendingRegistration(input: {
+    name: string;
+    email: string;
+    passwordHash: string;
+    verificationTokenHash: string;
+    verificationExpiresAt: string;
+  }): { entry: PendingRegistration; duplicate: boolean } {
+    const name = input.name.trim();
+    const email = input.email.trim();
+    const emailNormalized = normalizeEmail(email);
+    const existing = this.db.prepare("SELECT * FROM pending_registrations WHERE email_normalized = ?").get(emailNormalized) as
+      | Record<string, unknown>
+      | undefined;
+    if (existing) return { entry: toPendingRegistration(existing), duplicate: true };
+    const customer = this.db.prepare("SELECT id FROM customers WHERE email <> '' AND email = ? COLLATE NOCASE").get(email) as { id?: string } | undefined;
+    if (customer) return { entry: { id: "", name, email, status: "approved", createdAt: "", emailVerifiedAt: null, approvedCustomerId: customer.id ?? null, decidedAt: null }, duplicate: true };
+    const id = `reg_${randomUUID()}`;
+    const createdAt = new Date().toISOString();
+    this.db.prepare(
+      `INSERT INTO pending_registrations (id, name, email, email_normalized, password_hash, verification_token_hash, verification_expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, name.slice(0, 120), email.slice(0, 200), emailNormalized, input.passwordHash, input.verificationTokenHash, input.verificationExpiresAt, createdAt);
+    return { entry: this.getPendingRegistration(id)!, duplicate: false };
+  }
+
+  getPendingRegistration(id: string): PendingRegistration | null {
+    const row = this.db.prepare("SELECT * FROM pending_registrations WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+    return row ? toPendingRegistration(row) : null;
+  }
+
+  getPendingRegistrationByTokenHash(tokenHash: string): PendingRegistration | null {
+    const row = this.db.prepare("SELECT * FROM pending_registrations WHERE verification_token_hash = ?").get(tokenHash) as
+      | Record<string, unknown>
+      | undefined;
+    return row ? toPendingRegistration(row) : null;
+  }
+
+  getPendingRegistrationByEmail(email: string): PendingRegistration | null {
+    const row = this.db.prepare("SELECT * FROM pending_registrations WHERE email_normalized = ?").get(normalizeEmail(email)) as
+      | Record<string, unknown>
+      | undefined;
+    return row ? toPendingRegistration(row) : null;
+  }
+
+  listPendingRegistrations(status?: string): PendingRegistration[] {
+    const rows = status
+      ? (this.db.prepare("SELECT * FROM pending_registrations WHERE status = ? ORDER BY created_at ASC").all(status) as Record<string, unknown>[])
+      : (this.db.prepare("SELECT * FROM pending_registrations ORDER BY created_at ASC").all() as Record<string, unknown>[]);
+    return rows.map(toPendingRegistration);
+  }
+
+  getPendingRegistrationPasswordHash(id: string): string | null {
+    const row = this.db.prepare("SELECT password_hash FROM pending_registrations WHERE id = ?").get(id) as { password_hash?: string } | undefined;
+    return row?.password_hash ?? null;
+  }
+
+  verifyPendingRegistration(tokenHash: string): PendingRegistration | null {
+    const entry = this.getPendingRegistrationByTokenHash(tokenHash);
+    if (!entry || entry.status !== "unverified" || entry.emailVerifiedAt) return null;
+    const row = this.db.prepare("SELECT verification_expires_at FROM pending_registrations WHERE id = ?").get(entry.id) as { verification_expires_at?: string } | undefined;
+    if (!row?.verification_expires_at || Date.parse(row.verification_expires_at) < Date.now()) return null;
+    this.db.prepare("UPDATE pending_registrations SET status = 'pending_approval', email_verified_at = ? WHERE id = ?").run(new Date().toISOString(), entry.id);
+    return this.getPendingRegistration(entry.id);
+  }
+
+  approvePendingRegistration(id: string, customerId: string): PendingRegistration | null {
+    const entry = this.getPendingRegistration(id);
+    if (!entry || entry.status !== "pending_approval") return null;
+    this.db.prepare("UPDATE pending_registrations SET status = 'approved', approved_customer_id = ?, decided_at = ? WHERE id = ?").run(customerId, new Date().toISOString(), id);
+    return this.getPendingRegistration(id);
+  }
+
+  rejectPendingRegistration(id: string): PendingRegistration | null {
+    const entry = this.getPendingRegistration(id);
+    if (!entry || entry.status === "approved" || entry.status === "rejected") return null;
+    this.db.prepare("UPDATE pending_registrations SET status = 'rejected', decided_at = ? WHERE id = ?").run(new Date().toISOString(), id);
+    return this.getPendingRegistration(id);
+  }
+
+  pendingRegistrationStatusCounts(): Record<string, number> {
+    const rows = this.db.prepare("SELECT status, COUNT(*) AS n FROM pending_registrations GROUP BY status").all() as Array<{ status: string; n: number }>;
+    return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
   }
 
   listWaitlist(status?: string): WaitlistEntry[] {

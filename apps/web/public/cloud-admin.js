@@ -129,6 +129,45 @@ const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char]));
 
+async function loadRegistrations() {
+  const filter = $('registrationFilter').value;
+  const query = filter ? '?status=' + encodeURIComponent(filter) : '';
+  const r = await fetch('/api/cloud/admin/registrations' + query, { credentials: 'same-origin' });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { $('registrations').textContent = data.error || 'Unable to load registrations'; return; }
+  const entries = data.entries || [];
+  const counts = data.counts || {};
+  $('registrationCounts').textContent = `${counts.unverified || 0} unverified · ${counts.pending_approval || 0} waiting · ${counts.approved || 0} approved · ${counts.rejected || 0} rejected`;
+  $('registrations').innerHTML = entries.length
+    ? `<table class="waitlist-table"><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Registered</th><th>Actions</th></tr></thead><tbody>${entries.map((entry) => `
+        <tr>
+          <td>${esc(entry.name)}</td>
+          <td>${esc(entry.email)}</td>
+          <td><span class="pill status-${esc(entry.status)}">${esc(entry.status.replace('_', ' '))}</span></td>
+          <td>${new Date(entry.createdAt).toLocaleDateString()}</td>
+          <td><div class="actions">
+            ${entry.status === 'pending_approval' ? `<button data-registration-action="approve" data-id="${esc(entry.id)}">Approve</button>` : ''}
+            ${entry.status === 'unverified' || entry.status === 'pending_approval' ? `<button class="danger" data-registration-action="reject" data-id="${esc(entry.id)}">Reject</button>` : ''}
+          </div></td>
+        </tr>`).join('')}</tbody></table>`
+    : `<p class="muted">No ${filter ? filter.replace('_', ' ') : ''} registrations.</p>`;
+}
+
+async function registrationAction(id, action) {
+  if (action === 'approve' && !confirm('Approve this registration? The user will be able to sign in immediately.')) return;
+  if (action === 'reject' && !confirm('Reject this registration? No account will be created.')) return;
+  const r = await fetch(`/api/cloud/admin/registrations/${encodeURIComponent(id)}/${action}`, {
+    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}',
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { $('registrationResult').textContent = data.error || 'Registration action failed.'; $('registrationResult').className = 'error'; return; }
+  $('registrationResult').className = 'muted';
+  $('registrationResult').textContent = action === 'approve'
+    ? `Approved. ${data.emailSent ? 'Sign-in email sent.' : 'Email not sent: ' + (data.emailError || 'unknown')} Login: ${data.loginUrl}`
+    : 'Registration rejected.';
+  await loadRegistrations();
+}
+
 async function loadWaitlist() {
   const filter = $('waitlistFilter').value;
   const query = filter ? '?status=' + encodeURIComponent(filter) : '';
@@ -376,6 +415,12 @@ $('connect').addEventListener('click', async () => {
 
 $('refreshDeployHealth')?.addEventListener('click', () => { void loadDeployHealth(); });
 $('refreshAutomation')?.addEventListener('click', () => { void loadAutomationHealth(); });
+$('registrationFilter').addEventListener('change', () => { void loadRegistrations(); });
+$('registrations').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-registration-action]');
+  if (!button) return;
+  void registrationAction(button.dataset.id, button.dataset.registrationAction);
+});
 $('waitlistFilter').addEventListener('change', () => { void loadWaitlist(); });
 $('waitlist').addEventListener('click', (event) => {
   const button = event.target.closest('[data-waitlist-action]');
@@ -391,6 +436,10 @@ void ensureOwnerSession().then(() => {
   loadCustomers().catch(error => {
     $('summary').textContent = error.message;
     $('summary').className = 'error';
+  });
+  loadRegistrations().catch(error => {
+    $('registrations').textContent = error.message;
+    $('registrations').className = 'error';
   });
   loadWaitlist().catch(error => {
     $('waitlist').textContent = error.message;

@@ -1,18 +1,19 @@
 # Temporary registration → manual approval
 
-Status: grant-demo only. Remove the public CTA after the demo.
+Status: grant-demo only. No account exists until the operator approves.
 
 ## Flow
 
 1. Visitor opens `/register`.
-2. Enters name and email.
-3. Request is stored as a pending waitlist entry.
-4. Visitor gets a “registration received, pending review” email.
-5. Operator opens `/cloud-admin` → Waitlist → Approve.
-6. Approval creates the customer, connect token and one-time setup invite, and sends the setup email.
-7. User sets a password from the setup link and enters the normal product (starter credit, one account per platform).
+2. Enters name, email, password and password confirmation.
+3. Password is hashed; a pending registration is stored. No customer exists.
+4. User receives a verification link and verifies the email.
+5. Status becomes `pending_approval`.
+6. Operator opens `/cloud-admin` → **Registrations** → **Approve**.
+7. Approval creates the customer, stores the already-hashed password, creates the connect token, and sends an approval email.
+8. User signs in at `/customer-login` with the **same email and password used at registration**.
 
-No account exists before approval.
+No setup link. No second password step.
 
 ## Required production settings
 
@@ -22,7 +23,8 @@ RELAY_WAITLIST_AUTO_APPROVE=0
 RELAY_WAITLIST_LIMIT=25
 ```
 
-Registration mode ignores `RELAY_WAITLIST_AUTO_APPROVE` so a misconfiguration cannot auto-create accounts.
+Registration is independent of the old waitlist and does not use waitlist auto-approval.
+Existing waitlist/setup-link customers continue to work.
 
 ## Close registration
 
@@ -30,27 +32,35 @@ Registration mode ignores `RELAY_WAITLIST_AUTO_APPROVE` so a misconfiguration ca
 RELAY_OPEN_REGISTRATION=0
 ```
 
-The `/register` page redirects to `/waitlist`; the Register CTA hides through `/api/registration`.
+`/register` redirects to `/waitlist`; the Register CTA hides through `/api/registration`.
 Existing approved customers are unaffected.
 
 ## Verification
 
 ```bash
-node --test tests/e2e/registration.test.mjs
+node --test tests/e2e/registration-flow.test.mjs
 ```
 
-Test with five browser profiles:
+The test covers five concurrent registrations, email verification, admin approval,
+customer creation and password hashing. It also confirms no customer exists before approval.
 
-1. Register five different emails.
-2. Confirm all five are pending and no customer exists.
-3. Approve all five in `/cloud-admin`.
-4. Open each setup link, set a password, log in.
-5. Confirm starter credit and one account per platform.
-6. Try a second account and confirm `cloud_multi_account_pending`.
+## Admin approval
+
+`/cloud-admin` → **Registrations**
+
+- **Waiting for approval** — email verified; approve or reject.
+- **Email unverified** — cannot be approved; user must verify.
+- **Approved** — customer created; login enabled.
+- **Rejected** — no customer created.
+
+Approval sends the sign-in email with `/customer-login`. If email fails, the
+approval result shows the login URL for manual delivery.
 
 ## Safety
 
-- Manual approval is mandatory.
-- Honeypot and duplicate-email protection remain active.
+- Password hashed before storage; never plaintext.
+- No account or product access before approval.
+- Verification token expires in 24 hours.
+- Duplicate email blocked across pending registrations and existing customers.
+- Rate limit and honeypot enabled.
 - Registration limit is temporary; do not advertise open 1,000-user signup.
-- Keep the setup links private.

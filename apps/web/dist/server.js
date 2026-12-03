@@ -18,10 +18,10 @@ import { createConnectSession, lookupConnectSession, verifyConnectSession } from
 import { r2MediaConfig, uploadR2Media } from "./r2.js";
 import { createCheckoutSession, loadStripeConfig, stripeReady, topupPlan, TOPUP_PLANS, verifyStripeSignature } from "./billing.js";
 import { centsToMilliUSD, createPolarCheckout, loadPolarConfig, verifyPolarWebhook } from "./polar.js";
-import { sendEmail, waitlistConfirmationEmail, registrationConfirmationEmail, maybeSendTopupReceiptEmail, runLowBalanceChecksForActiveCustomers, approveWaitlistAndInvite, waitlistAutoApproveEnabled, maybeSendOperatorAutomationDigest, maybeSendOperatorRevenueDigest, maybeAutoEnableThreadsAutoReply, afterCustomerTopupCredit, bootstrapCustomerAfterSetup, processPendingWaitlistAutoApprovals, runOnboardingTopupNudges, maybeEnsureBrevoInboundWebhook, parseEmailFrom, recordTenantSchedulerPulse, tenantSchedulerPulseStatus, } from "@relay/cloud";
+import { sendEmail, waitlistConfirmationEmail, registrationConfirmationEmail, registrationVerificationEmail, maybeSendTopupReceiptEmail, runLowBalanceChecksForActiveCustomers, approveWaitlistAndInvite, waitlistAutoApproveEnabled, maybeSendOperatorAutomationDigest, maybeSendOperatorRevenueDigest, maybeAutoEnableThreadsAutoReply, afterCustomerTopupCredit, bootstrapCustomerAfterSetup, processPendingWaitlistAutoApprovals, runOnboardingTopupNudges, maybeEnsureBrevoInboundWebhook, parseEmailFrom, recordTenantSchedulerPulse, tenantSchedulerPulseStatus, } from "@relay/cloud";
 import { SessionManager } from "./auth.js";
 import { createAccessSso } from "./access-sso.js";
-import { CustomerAuth, LoginThrottle, hashCustomerPassword, hashInviteToken, verifyCustomerPassword, } from "./customer-auth.js";
+import { CustomerAuth, LoginThrottle, createInviteToken, hashCustomerPassword, hashInviteToken, verifyCustomerPassword, } from "./customer-auth.js";
 import { readConfig } from "./config.js";
 import { buildWaitlistCreatedPayload, loadWaitlistWebhookConfig, notifyWaitlistCreated } from "./waitlist-webhook.js";
 import { asRecord, contentTypeFor, readJsonBody, readRawBody, redirect, resolveWithin, sendFile, sendJson, } from "./http.js";
@@ -470,6 +470,96 @@ async function handleRequest(req, res, deps) {
             sendJson(res, 201, { ok: true });
             return;
         }
+        if (segments.length === 2 && segments[1] === "register" && method === "POST") {
+            if (!deps.cloudAdmin)
+                throw new RelayError("Registration is not available.", "registration_unavailable", undefined, 503);
+            if (!openRegistrationEnabled())
+                throw new RelayError("Registration is closed. Join the waitlist instead.", "registration_closed", undefined, 403);
+            if (!deps.cloudAdmin.email?.apiKey || !deps.cloudAdmin.email.from) {
+                throw new RelayError("Registration email is not configured.", "registration_email_unavailable", undefined, 503);
+            }
+            checkRegistrationRate(req);
+            const body = asRecord(await readJsonBody(req, 32 * 1024));
+            const name = String(body.name ?? "").trim();
+            const email = String(body.email ?? "").trim().toLowerCase();
+            const password = String(body.password ?? "");
+            const confirmPassword = String(body.confirmPassword ?? "");
+            if (!name)
+                throw new RelayError("Your name is required.", "registration_name_required", undefined, 400);
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                throw new RelayError("A valid email is required.", "registration_email_invalid", undefined, 400);
+            }
+            if (password.length < 10) {
+                throw new RelayError("Choose a password with at least 10 characters.", "registration_password_short", undefined, 400);
+            }
+            if (password !== confirmPassword) {
+                throw new RelayError("Passwords do not match.", "registration_password_mismatch", undefined, 400);
+            }
+            const existing = deps.cloudAdmin.store.getPendingRegistrationByEmail(email);
+            if (existing) {
+                sendJson(res, 200, {
+                    ok: true,
+                    duplicate: true,
+                    status: existing.status,
+                    message: existing.status === "approved"
+                        ? "This email already has an account. Sign in instead."
+                        : "This email is already registered. Check your inbox or wait for approval.",
+                });
+                return;
+            }
+            const token = createInviteToken();
+            const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+            const created = deps.cloudAdmin.store.createPendingRegistration({
+                name,
+                email,
+                passwordHash: await hashCustomerPassword(password),
+                verificationTokenHash: token.tokenHash,
+                verificationExpiresAt: expiresAt,
+            });
+            if (created.duplicate) {
+                sendJson(res, 200, { ok: true, duplicate: true, status: created.entry.status });
+                return;
+            }
+            const publicBase = (process.env.RELAY_PUBLIC_URL?.trim() || "https://relay.duitpoket.fun").replace(/\/+$/, "");
+            const verifyUrl = `${publicBase}/register/verify?token=${encodeURIComponent(token.token)}`;
+            const sent = await sendEmail(deps.cloudAdmin.email, {
+                ...registrationVerificationEmail({ name, verifyUrl }),
+                to: email,
+            });
+            sendJson(res, 201, {
+                ok: true,
+                duplicate: false,
+                status: "unverified",
+                emailSent: sent.sent,
+                ...(sent.sent ? {} : { emailError: sent.error ?? sent.skipped }),
+            });
+            return;
+        }
+        if (segments.length === 3 && segments[1] === "register" && segments[2] === "verify" && method === "POST") {
+            if (!deps.cloudAdmin)
+                throw new RelayError("Registration is not available.", "registration_unavailable", undefined, 503);
+            const body = asRecord(await readJsonBody(req, 32 * 1024));
+            const token = String(body.token ?? "").trim();
+            if (!token)
+                throw new RelayError("This verification link is invalid or expired.", "registration_token_invalid", undefined, 400);
+            const verified = deps.cloudAdmin.store.verifyPendingRegistration(hashInviteToken(token));
+            if (!verified)
+                throw new RelayError("This verification link is invalid or expired.", "registration_token_invalid", undefined, 400);
+            sendJson(res, 200, { ok: true, status: verified.status, message: "Email verified. Your registration is waiting for approval." });
+            return;
+        }
+        if (segments.length === 3 && segments[1] === "register" && segments[2] === "status" && method === "GET") {
+            if (!deps.cloudAdmin)
+                throw new RelayError("Registration is not available.", "registration_unavailable", undefined, 503);
+            const token = new URL(req.url ?? "/", "http://relay.local").searchParams.get("token") ?? "";
+            if (!token)
+                throw new RelayError("A registration token is required.", "registration_token_required", undefined, 400);
+            const entry = deps.cloudAdmin.store.getPendingRegistrationByTokenHash(hashInviteToken(token));
+            if (!entry)
+                throw new RelayError("This registration link is invalid or expired.", "registration_token_invalid", undefined, 404);
+            sendJson(res, 200, { ok: true, status: entry.status, name: entry.name, email: entry.email });
+            return;
+        }
         if (segments.length === 2 && segments[1] === "registration" && method === "GET") {
             sendJson(res, 200, { open: openRegistrationEnabled() });
             return;
@@ -801,13 +891,13 @@ async function handleRequest(req, res, deps) {
             throw new RelayError("This page is missing", "console_assets_missing", undefined, 500);
         return;
     }
-    // Temporary grant registration page; reuses the waitlist form and manual approval.
-    if (isGet && (pathname === "/register" || pathname === "/register.html")) {
+    // Temporary grant registration page; account is created only after operator approval.
+    if (isGet && (pathname === "/register" || pathname === "/register.html" || pathname === "/register/verify")) {
         if (!openRegistrationEnabled()) {
             redirect(res, "/waitlist");
             return;
         }
-        const served = await sendFile(req, res, path.join(deps.publicDir, "waitlist.html"), { html: true });
+        const served = await sendFile(req, res, path.join(deps.publicDir, "register.html"), { html: true });
         if (!served)
             throw new RelayError("The registration page is missing", "console_assets_missing", undefined, 500);
         return;

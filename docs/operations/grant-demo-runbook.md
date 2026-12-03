@@ -41,8 +41,8 @@ through the operator workflow. Do not point it at a database you have not backed
 ## 4. Prepare the five accounts
 
 Public registration is temporarily available at `/register`. A registration does
-not create a customer; it creates a pending request. Approve it in `/cloud-admin`
-before sending the setup email.
+not create a customer. The user chooses a password at registration, verifies their
+email, and waits for approval.
 
 Registration settings for the demo:
 
@@ -52,14 +52,20 @@ RELAY_WAITLIST_AUTO_APPROVE=0
 RELAY_WAITLIST_LIMIT=25
 ```
 
-Set `RELAY_OPEN_REGISTRATION=0` after the grant to close registration and hide the
-Register CTA. Existing customers remain active.
+Approval flow:
 
-For each setup URL:
+1. User registers with name, email and password.
+2. User clicks the verification link.
+3. Operator opens `/cloud-admin` → **Registrations** → **Approve**.
+4. The user signs in at `/customer-login` with the same email and password.
 
-1. Open it in a separate browser profile or incognito window.
-2. Set a unique password.
-3. Connect **one** account on the chosen platform.
+No setup link is involved. Existing setup-link customers remain valid.
+
+For each approved account:
+
+1. Open `/customer-login` in a separate browser profile.
+2. Sign in with the registered email and password.
+3. Connect one account on the chosen platform.
 4. Confirm the account card shows **Multi-account · pending**.
 5. Compose and validate a demo post; do not publish to a customer account.
 
