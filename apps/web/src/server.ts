@@ -39,6 +39,7 @@ import { centsToMilliUSD, createPolarCheckout, loadPolarConfig, verifyPolarWebho
 import {
   sendEmail,
   waitlistConfirmationEmail,
+  registrationConfirmationEmail,
   maybeSendTopupReceiptEmail,
   runLowBalanceChecksForActiveCustomers,
   approveWaitlistAndInvite,
@@ -161,6 +162,35 @@ function historyWithCost(records: PostRecord[], config: CloudPrices | null): Arr
 function waitlistLimit(): number {
   const parsed = Number(process.env.RELAY_WAITLIST_LIMIT ?? "100");
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 100;
+}
+
+function openRegistrationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return /^(1|true|yes)$/i.test(env.RELAY_OPEN_REGISTRATION?.trim() ?? "");
+}
+
+const registrationAttempts = new Map<string, number[]>();
+
+function registrationClientKey(req: IncomingMessage): string {
+  const forwarded = req.headers["cf-connecting-ip"];
+  const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  return value?.trim() || req.socket.remoteAddress?.trim() || "unknown";
+}
+
+/** Temporary grant-demo guard; manual approval remains the real anti-abuse gate. */
+function checkRegistrationRate(req: IncomingMessage): void {
+  const key = registrationClientKey(req);
+  const now = Date.now();
+  const recent = (registrationAttempts.get(key) ?? []).filter((at) => now - at < 60_000);
+  if (recent.length >= 10) {
+    throw new RelayError("Too many registration attempts. Try again in a minute.", "registration_rate_limited", undefined, 429);
+  }
+  recent.push(now);
+  registrationAttempts.set(key, recent);
+  if (registrationAttempts.size > 1_000) {
+    for (const [entryKey, times] of registrationAttempts) {
+      if (times.every((at) => now - at >= 60_000)) registrationAttempts.delete(entryKey);
+    }
+  }
 }
 
 const STATIC_EXTENSIONS = new Set([
@@ -559,6 +589,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
       sendJson(res, 201, { ok: true });
       return;
     }
+    if (segments.length === 2 && segments[1] === "registration" && method === "GET") {
+      sendJson(res, 200, { open: openRegistrationEnabled() });
+      return;
+    }
     if (segments.length === 2 && segments[1] === "waitlist") {
       if (!deps.cloudAdmin) throw new RelayError("Waitlist is not configured.", "waitlist_unavailable", undefined, 503);
       const limit = waitlistLimit();
@@ -567,6 +601,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
         sendJson(res, 200, {
           open: accepted < limit,
           acceptingRequests: true,
+          registrationOpen: openRegistrationEnabled(),
           batch: accepted < limit ? "founding" : "next",
           accepted,
           limit,
@@ -577,9 +612,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
       }
       if (method !== "POST") throw new RelayError("Method not allowed.", "method_not_allowed", undefined, 405);
       const body = asRecord(await readJsonBody(req, 32 * 1024));
+      const registration = String(body.source ?? "").trim().toLowerCase() === "register";
+      if (registration && !openRegistrationEnabled()) {
+        throw new RelayError("Registration is closed. Join the waitlist instead.", "registration_closed", undefined, 403);
+      }
+      if (registration) checkRegistrationRate(req);
       // Bots fill hidden fields; humans leave this empty.
       if (String(body.website ?? "").trim()) {
-        sendJson(res, 201, { ok: true, position: 0, duplicate: false, status: "pending", batch: "founding" });
+        sendJson(res, 201, { ok: true, position: 0, duplicate: false, status: "pending", batch: "founding", approvalRequired: registration });
         return;
       }
       const accepted = deps.cloudAdmin.store.waitlistAcceptedCount();
@@ -609,6 +649,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
       let setupUrl: string | undefined;
       if (
         !result.duplicate
+        && !registration
         && batch === "founding"
         && waitlistAutoApproveEnabled(process.env)
         && result.entry.status === "pending"
@@ -633,7 +674,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
         : autoApproved
           ? { sent: true }
           : await sendEmail(deps.cloudAdmin.email, {
-              ...waitlistConfirmationEmail({ name: result.entry.name, position, batch }),
+              ...(registration
+                ? registrationConfirmationEmail({ name: result.entry.name })
+                : waitlistConfirmationEmail({ name: result.entry.name, position, batch })),
               to: result.entry.email,
             });
       sendJson(res, result.duplicate ? 200 : 201, {
@@ -643,6 +686,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
         status,
         batch,
         autoApproved,
+        approvalRequired: registration,
         ...(setupUrl ? { setupUrl } : {}),
         emailSent: emailResult.sent,
       });
@@ -874,6 +918,17 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
   if (isGet && publicPage) {
     const served = await sendFile(req, res, path.join(deps.publicDir, publicPage), { html: true });
     if (!served) throw new RelayError("This page is missing", "console_assets_missing", undefined, 500);
+    return;
+  }
+
+  // Temporary grant registration page; reuses the waitlist form and manual approval.
+  if (isGet && (pathname === "/register" || pathname === "/register.html")) {
+    if (!openRegistrationEnabled()) {
+      redirect(res, "/waitlist");
+      return;
+    }
+    const served = await sendFile(req, res, path.join(deps.publicDir, "waitlist.html"), { html: true });
+    if (!served) throw new RelayError("The registration page is missing", "console_assets_missing", undefined, 500);
     return;
   }
 

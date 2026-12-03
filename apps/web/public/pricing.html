@@ -36,6 +36,7 @@
     <a href="/docs" data-i18n="nav.docs">Developer docs</a>
     <a href="/about" data-i18n="nav.about">About</a>
     <a href="/contact" data-i18n="nav.contact">Contact</a>
+    <a href="/register" class="login" data-register-cta>Register</a>
     <a href="/login" class="login" data-i18n="nav.login">Log in</a>
     <button class="lang-switch" id="langSwitch" type="button" aria-pressed="false" aria-label="Switch language">BM</button>
     <a href="/waitlist" class="menu-only menu-cta" data-i18n="nav.waitlist">Join the waitlist</a>
@@ -49,7 +50,7 @@
   <h1 data-i18n="pricing.title">Pay for posts that go out. Nothing for posts that fail.</h1>
   <p class="sub" data-i18n="pricing.sub">No monthly fee. Top up when you need to, and every charge is based on what actually reached a platform.</p>
   <div class="actions">
-    <a class="btn btn-primary" href="/waitlist" data-i18n="pricing.cta">Join the waitlist</a>
+    <a class="btn btn-primary" href="/register" data-register-cta>Register</a>
     <a class="btn" href="/docs" data-i18n="pricing.docs">Building an integration? Read the docs</a>
   </div>
 </header>
@@ -179,5 +180,5 @@
 </footer>
 <a class="sticky-cta" href="/waitlist" data-i18n="nav.waitlist">Join the waitlist</a>
 <script>window.relayPriceData = __PRICE_DATA__;</script>
-</body>
+<script src="/registration-cta.js?v=20261203" defer></script></body>
 </html>

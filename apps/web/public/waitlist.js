@@ -9,6 +9,7 @@
   const position = document.getElementById("position");
   const successText = document.getElementById("successText");
   const badge = document.getElementById("batchBadge");
+  const registration = /^\/register(?:\.html)?\/?$/.test(location.pathname);
 
   function setMessage(text, isError = false) {
     if (!message) return;
@@ -24,6 +25,14 @@
   }
 
   async function loadStatus() {
+    if (registration) {
+      if (badge) badge.textContent = "Approval required";
+      const step = document.querySelector(".form-step");
+      if (step) step.textContent = "Create account";
+      if (submitLabel) submitLabel.textContent = "Request account";
+      document.title = "Create your Relay Cloud account";
+      return;
+    }
     try {
       const response = await fetch("/api/waitlist", { headers: { accept: "application/json" } });
       if (!response.ok) return;
@@ -60,16 +69,22 @@
             name,
             email,
             website: form.elements.namedItem("website")?.value ?? "",
+            ...(registration ? { source: "register" } : {}),
           }),
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "Could not save your request. Try again.");
         form.hidden = true;
         successCard.hidden = false;
-        position.textContent = data.position ? "#" + data.position : "Received";
+        position.textContent = registration ? "Pending review" : data.position ? "#" + data.position : "Received";
         if (data.duplicate) {
-          successTitle.textContent = "You're already on the list.";
-          successText.textContent = "We already have your request. We will email you when your spot opens.";
+          successTitle.textContent = registration ? "Registration already received." : "You're already on the list.";
+          successText.textContent = registration
+            ? "We already have this registration. We will email you after review."
+            : "We already have your request. We will email you when your spot opens.";
+        } else if (data.approvalRequired) {
+          successTitle.textContent = "Registration received.";
+          successText.textContent = "Your request is pending review. We will email you a one-time setup link after approval.";
         } else if (data.batch === "next") {
           successTitle.textContent = "Next batch saved.";
           successText.textContent = "The founding batch is full. You're on the next-batch list; we will email you when a spot opens.";
@@ -88,7 +103,7 @@
       } catch (error) {
         setMessage(error instanceof Error ? error.message : "Could not save your request.", true);
         submit.disabled = false;
-        if (submitLabel) submitLabel.textContent = "Request early access";
+        if (submitLabel) submitLabel.textContent = registration ? "Request account" : "Request early access";
       }
     });
   }

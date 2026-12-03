@@ -164,6 +164,30 @@ function layout(title: string, body: string): string {
   </div></body></html>`;
 }
 
+export function registrationConfirmationEmail(input: { name: string }): EmailMessage {
+  const name = input.name.trim() || "there";
+  const text = [
+    `Hi ${name},`,
+    "",
+    "We received your Relay Cloud registration. Your request is pending review.",
+    "",
+    "A person reviews each request. If approved, we will email you a one-time setup link. Use it to set your password and sign in.",
+    "",
+    "No card is required to register, and you cannot access the console until approval.",
+    "",
+    "— Relay",
+  ].join("\n");
+  return {
+    to: "",
+    subject: "We received your Relay Cloud registration",
+    text,
+    html: layout("Registration received.", `<p style="margin:0 0 12px">Hi ${escapeHtml(name)},</p>
+      <p style="margin:0 0 12px">We received your Relay Cloud registration. Your request is <strong>pending review</strong>.</p>
+      <p style="margin:0 0 12px">A person reviews each request. If approved, we will email you a one-time setup link. Use it to set your password and sign in.</p>
+      <p style="margin:0">No card is required to register, and you cannot access the console until approval.</p>`),
+  };
+}
+
 export function waitlistConfirmationEmail(input: {
   name: string;
   position: number;
