@@ -15,6 +15,15 @@ test("customer, operator and status surfaces are separated", async () => {
     env: { RELAY_OPEN_REGISTRATION: "1", RELAY_CUSTOMER_SESSION_SECRET: "relay-separation-session-32-chars" },
   });
   try {
+    const loginHeaders = await fetch(`${server.baseUrl}/login`);
+    assert.equal(loginHeaders.headers.get("cache-control"), "no-store");
+    assert.equal(loginHeaders.headers.get("x-robots-tag"), "noindex");
+    const adminHeaders = await fetch(`${server.baseUrl}/admin`);
+    assert.equal(adminHeaders.headers.get("x-robots-tag"), "noindex");
+    const registerHeaders = await fetch(`${server.baseUrl}/register`);
+    assert.equal(registerHeaders.headers.get("cache-control"), "no-store");
+    assert.equal(registerHeaders.headers.get("x-robots-tag"), "noindex");
+
     const login = await httpJson(server.baseUrl, "/login");
     assert.equal(login.status, 200);
     assert.doesNotMatch(login.text, /Admin login|href="\/admin"|href="\/cloud-admin"|href="\/waitlist"/i);

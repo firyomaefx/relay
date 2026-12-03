@@ -76,6 +76,14 @@ test("owner admin routes redirect unsigned users to /admin and block customers",
     const customerBlocked = await fetch(`${base}/cloud-admin`, { redirect: "manual", headers: { cookie: customerCookie } });
     assert.equal(customerBlocked.status, 302);
     assert.match(customerBlocked.headers.get("location") ?? "", /^\/$/);
+    const customerAdminApi = await fetch(`${base}/api/cloud/admin/customers`, { headers: { cookie: customerCookie } });
+    assert.ok([401, 403].includes(customerAdminApi.status), `customer admin API status ${customerAdminApi.status}`);
+    const adminAsCustomer = await fetch(`${base}/api/customer/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "route@example.com", password: "owner-password-route" }),
+    });
+    assert.notEqual(adminAsCustomer.status, 200, "customer login must not accept the operator password");
   } finally {
     await running.close();
     await cleanupTempDir(root);
