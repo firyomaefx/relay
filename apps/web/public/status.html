@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#f5f5f7" />
+  <meta name="description" content="Relay Cloud system status." />
+  <meta name="robots" content="noindex" />
+  <title>System status · Relay Cloud</title>
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>
+    :root { --ink:#111; --muted:#6b7280; --line:#e5e7eb; --card:#fff; --bg:#f5f5f7; --ok:#0f7b4a; --warn:#9a6700; --bad:#b42318; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    main { max-width:760px; margin:0 auto; padding:40px 20px 64px; }
+    .brand { display:flex; align-items:center; gap:10px; margin-bottom:32px; }
+    .brand img { width:36px; height:36px; object-fit:contain; }
+    .brand strong { font-size:18px; letter-spacing:-.02em; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:26px; box-shadow:0 12px 30px rgba(17,24,39,.05); }
+    h1 { margin:0 0 6px; font-size:30px; letter-spacing:-.04em; }
+    .lede { margin:0 0 22px; color:var(--muted); }
+    .overall { display:flex; align-items:center; gap:12px; padding:16px; border:1px solid var(--line); border-radius:12px; margin-bottom:18px; }
+    .dot { width:12px; height:12px; border-radius:50%; background:var(--warn); flex:none; }
+    .dot.ok { background:var(--ok); }
+    .dot.bad { background:var(--bad); }
+    #overallText { font-weight:650; }
+    #overallDetail { color:var(--muted); font-size:13px; }
+    .rows { border-top:1px solid var(--line); }
+    .row { display:flex; justify-content:space-between; gap:18px; padding:13px 0; border-bottom:1px solid var(--line); }
+    .row span:first-child { color:var(--muted); }
+    .row span:last-child { font-variant-numeric:tabular-nums; text-align:right; }
+    .actions { margin-top:22px; display:flex; flex-wrap:wrap; gap:10px; }
+    .btn { display:inline-block; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:999px; padding:9px 15px; text-decoration:none; font-weight:600; font-size:13px; }
+    .btn.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+    .fine { margin-top:20px; color:var(--muted); font-size:12px; }
+    .error { color:var(--bad); }
+  </style>
+  <script src="/status.js?v=20261204" defer></script>
+</head>
+<body>
+  <main>
+    <a class="brand" href="/" aria-label="Relay Cloud home">
+      <img src="/brand/relay-cloud-mark.png" alt="">
+      <strong>Relay Cloud</strong>
+    </a>
+    <section class="card" aria-live="polite">
+      <h1>System status</h1>
+      <p class="lede">Live health for the Relay Cloud console and publishing service.</p>
+      <div class="overall">
+        <span class="dot" id="overallDot" aria-hidden="true"></span>
+        <span>
+          <span id="overallText">Checking status…</span><br>
+          <span id="overallDetail">Contacting the health endpoint.</span>
+        </span>
+      </div>
+      <div class="rows">
+        <div class="row"><span>Relay web</span><span id="webStatus">—</span></div>
+        <div class="row"><span>Cloud mode</span><span id="cloudStatus">—</span></div>
+        <div class="row"><span>Tenant scheduler</span><span id="schedulerStatus">—</span></div>
+        <div class="row"><span>Release</span><span id="releaseStatus">—</span></div>
+        <div class="row"><span>Uptime</span><span id="uptimeStatus">—</span></div>
+        <div class="row"><span>Last checked</span><span id="checkedStatus">—</span></div>
+      </div>
+      <div class="actions">
+        <a class="btn primary" href="/login">Sign in</a>
+        <a class="btn" href="/register">Create an account</a>
+        <a class="btn" href="/contact">Contact support</a>
+      </div>
+      <p class="fine">This page refreshes automatically. The machine-readable endpoint is <code>/api/health</code>.</p>
+    </section>
+  </main>
+</body>
+</html>

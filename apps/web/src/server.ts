@@ -224,6 +224,8 @@ const PUBLIC_PAGES: Record<string, string> = {
   "/refund.html": "refund.html",
   "/topup": "topup.html",
   "/topup.html": "topup.html",
+  "/status": "status.html",
+  "/status.html": "status.html",
 };
 
 // Only these file types are ever served publicly from the media folder.
@@ -932,7 +934,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
       redirect(res, "/");
       return;
     }
-    const served = await sendFile(req, res, path.join(deps.publicDir, "customer-login.html"), { html: true });
+    const served = await sendFile(req, res, path.join(deps.publicDir, "customer-login.html"), { html: true, headers: { "X-Robots-Tag": "noindex" } });
     if (!served) throw new RelayError("The customer login page is missing", "console_assets_missing", undefined, 500);
     return;
   }
@@ -943,7 +945,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
       redirect(res, "/cloud-admin");
       return;
     }
-    const served = await sendFile(req, res, path.join(deps.publicDir, "login.html"), { html: true });
+    const served = await sendFile(req, res, path.join(deps.publicDir, "login.html"), { html: true, headers: { "X-Robots-Tag": "noindex" } });
     if (!served) throw new RelayError("The operator login page is missing", "console_assets_missing", undefined, 500);
     return;
   }
@@ -1003,6 +1005,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
     return;
   }
 
+  if (isGet && (pathname === "/health" || pathname === "/health/")) {
+    redirect(res, "/status");
+    return;
+  }
+
   // Public marketing, docs and policy pages. No console session needed.
   const publicPage = PUBLIC_PAGES[pathname];
   if (isGet && publicPage) {
@@ -1017,7 +1024,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
       redirect(res, "/waitlist");
       return;
     }
-    const served = await sendFile(req, res, path.join(deps.publicDir, "register.html"), { html: true });
+    const served = await sendFile(req, res, path.join(deps.publicDir, "register.html"), { html: true, headers: { "X-Robots-Tag": "noindex" } });
     if (!served) throw new RelayError("The registration page is missing", "console_assets_missing", undefined, 500);
     return;
   }
@@ -1111,7 +1118,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
       redirect(res, "/");
       return;
     }
-    const served = await sendFile(req, res, path.join(deps.publicDir, "cloud-admin.html"), { html: true });
+    const served = await sendFile(req, res, path.join(deps.publicDir, "cloud-admin.html"), { html: true, headers: { "X-Robots-Tag": "noindex" } });
     if (!served) throw new RelayError("The owner admin page is missing", "console_assets_missing", undefined, 500);
     return;
   }

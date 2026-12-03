@@ -14,12 +14,12 @@
       "nav.about": "About",
       "nav.contact": "Contact",
       "nav.login": "Log in",
-      "nav.waitlist": "Join the waitlist",
+      "nav.waitlist": "Register",
 
       "hero.eyebrow": "Relay Cloud for sellers",
       "hero.title": "Schedule once. Post everywhere.",
       "hero.sub": "Write a post in your browser and send it to Instagram, Threads, TikTok, YouTube, X and LinkedIn. Pay only when a post goes out.",
-      "hero.cta": "Join the waitlist",
+      "hero.cta": "Register",
       "hero.pricing": "See pricing",
       "hero.note": "Facebook Pages is built and waiting on Meta review. It turns on when the app and Page permissions are approved.",
 
@@ -71,18 +71,18 @@
       "deal.starter": "US$9.90 top-up, get +US$5 free credit",
       "deal.scale": "US$49.90 top-up, get +US$25 free credit",
       "deal.terms": "Your per-post rates stay locked until 30 Jun 2027. We also do a free 30-minute setup call: connect your accounts and send your first post together. All we ask is 15 minutes of honest feedback after two weeks.",
-      "deal.cta": "Claim a founding spot",
+      "deal.cta": "Create account",
       "deal.fine": "One bonus per customer, first 100 paying customers. Bonus credit is added after your top-up clears.",
 
       "offer.title": "Join the first 100",
-      "offer.copy": "We let people in 100 at a time. Join the waitlist, get approved, set your password and post straight away. No monthly fee, and a post that fails does not cost you anything.",
-      "offer.cta": "Join the waitlist",
+      "offer.copy": "Register with your email and password, verify your email, then wait for approval. Once approved, sign in with the same credentials and post. No monthly fee, and a post that fails does not cost you anything.",
+      "offer.cta": "Register",
       "offer.docs": "Developer docs",
 
       "closing.text": "Built in Malaysia by a small, founder-led team. Relay Cloud is live for normal sellers and creators, with no monthly fee and no charge for failed posts.",
       "closing.title": "Ready when you are.",
-      "closing.copy": "Join the waitlist, get approved, set your password and post straight away.",
-      "closing.cta": "Join the waitlist",
+      "closing.copy": "Register with your email and password. After approval, sign in with the same credentials.",
+      "closing.cta": "Register",
 
       "footer.tag": "Relay Cloud · pay-per-post publishing for sellers and creators",
       "footer.pricing": "Pricing",
@@ -98,7 +98,7 @@
       "pricing.eyebrow": "Simple prepaid pricing",
       "pricing.title": "Pay for posts that go out. Nothing for posts that fail.",
       "pricing.sub": "No monthly fee. Top up when you need to, and every charge is based on what actually reached a platform.",
-      "pricing.cta": "Join the waitlist",
+      "pricing.cta": "Register",
       "pricing.docs": "Building an integration? Read the docs",
 
       "rates.eyebrow": "Rates",
@@ -162,7 +162,7 @@
       "nav.about": "Tentang",
       "nav.contact": "Hubungi",
       "nav.login": "Log masuk",
-      "nav.waitlist": "Sertai senarai menunggu",
+      "nav.waitlist": "Daftar",
 
       "hero.eyebrow": "Relay Cloud untuk penjual",
       "hero.title": "Jadual sekali. Terbit di merata tempat.",
@@ -219,12 +219,12 @@
       "deal.starter": "Tambah nilai US$9.90, dapat +US$5 kredit percuma",
       "deal.scale": "Tambah nilai US$49.90, dapat +US$25 kredit percuma",
       "deal.terms": "Kadar setiap kiriman anda dikunci sehingga 30 Jun 2027. Kami juga buat panggilan persediaan 30 minit secara percuma: sambung akaun dan terbitkan kiriman pertama bersama. Kami hanya minta 15 minit maklum balas jujur selepas dua minggu.",
-      "deal.cta": "Rebut tempat pengasas",
+      "deal.cta": "Cipta akaun",
       "deal.fine": "Satu bonus setiap pelanggan, untuk 100 pelanggan berbayar pertama. Kredit bonus ditambah selepas tambah nilai anda selesai.",
 
       "offer.title": "Sertai 100 yang pertama",
-      "offer.copy": "Kami terima 100 orang pada satu masa. Sertai senarai menunggu, tunggu kelulusan, tetapkan kata laluan dan terus terbit. Tiada yuran bulanan, dan kiriman yang gagal tidak dikenakan bayaran.",
-      "offer.cta": "Sertai senarai menunggu",
+      "offer.copy": "Daftar dengan e-mel dan kata laluan, sahkan e-mel, kemudian tunggu kelulusan. Selepas diluluskan, log masuk dengan kelayakan yang sama. Tiada yuran bulanan, dan kiriman yang gagal tidak dikenakan bayaran.",
+      "offer.cta": "Daftar",
       "offer.docs": "Dokumen pembangun",
 
       "closing.text": "Dibina di Malaysia oleh pasukan kecil yang dipimpin pengasas. Relay Cloud sudah hidup untuk penjual dan pencipta biasa, tanpa yuran bulanan dan tanpa bayaran untuk kiriman yang gagal.",
