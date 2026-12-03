@@ -1,35 +1,32 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Account, PlatformId, RelayService } from "@relay/core";
-import type { CloudLedger, Customer } from "@relay/cloud";
-
-export const ACCOUNT_TIERS = [
-  { id: "starter", minimumTopupMilliUsd: 9_900, perPlatform: 3 },
-  { id: "scale", minimumTopupMilliUsd: 49_900, perPlatform: 10 },
-] as const;
+import type { PlatformId, RelayService } from "@relay/core";
+import { ACCOUNTS_PER_PLATFORM, assertAccountCanConnect, type CloudLedger, type Customer } from "@relay/cloud";
 
 export interface AccountTier {
-  id: "locked" | "starter" | "scale";
+  id: "single";
   minimumTopupMilliUsd: number;
   perPlatform: number;
-  nextTierMilliUsd: number | null;
+  nextTierMilliUsd: null;
 }
 
-export function accountTierFor(largestPaidMilliUsd: number): AccountTier {
-  if (largestPaidMilliUsd >= 49_900) {
-    return { id: "scale", minimumTopupMilliUsd: 49_900, perPlatform: 10, nextTierMilliUsd: null };
-  }
-  if (largestPaidMilliUsd >= 9_900) {
-    return { id: "starter", minimumTopupMilliUsd: 9_900, perPlatform: 3, nextTierMilliUsd: 49_900 };
-  }
-  return { id: "locked", minimumTopupMilliUsd: 9_900, perPlatform: 0, nextTierMilliUsd: 9_900 };
+const SINGLE_ACCOUNT_TIER: AccountTier = {
+  id: "single",
+  minimumTopupMilliUsd: 0,
+  perPlatform: ACCOUNTS_PER_PLATFORM,
+  nextTierMilliUsd: null,
+};
+
+/** Retained for callers that still display a tier; multi-account is paused. */
+export function accountTierFor(_largestPaidMilliUsd: number): AccountTier {
+  return SINGLE_ACCOUNT_TIER;
 }
 
 export async function accountSummary(customer: Customer, relay: RelayService, ledger: CloudLedger) {
   const largestTopupMilliUsd = ledger.largestTopup(customer.id);
   const lifetimePaidMilliUsd = ledger.totalTopups(customer.id);
-  const tier = accountTierFor(largestTopupMilliUsd);
+  const tier = SINGLE_ACCOUNT_TIER;
   const accounts = await relay.accounts();
   const statuses = await relay.platformStatuses();
   const platforms = Object.fromEntries(
@@ -38,7 +35,7 @@ export async function accountSummary(customer: Customer, relay: RelayService, le
       return [platform, { used, limit: tier.perPlatform, remaining: Math.max(0, tier.perPlatform - used) }];
     }),
   ) as Record<PlatformId, { used: number; limit: number; remaining: number }>;
-  return { tier, largestTopupMilliUsd, lifetimePaidMilliUsd, accounts, platforms };
+  return { tier, largestTopupMilliUsd, lifetimePaidMilliUsd, accounts, platforms, multiAccount: "pending" };
 }
 
 function result(value: unknown, isError = false) {
@@ -57,25 +54,11 @@ export async function prepareAccountConnect(
   options: { accountId?: string; label?: string },
 ): Promise<{ accountId: string }> {
   const summary = await accountSummary(customer, relay, ledger);
+  assertAccountCanConnect(summary.accounts, platform, options.accountId);
   const existing = options.accountId
     ? summary.accounts.find((account) => account.id === options.accountId)
     : undefined;
   if (existing) return { accountId: existing.id };
-  const existingCount = summary.accounts.filter((account) => account.platform === platform).length;
-  // The first account per platform is the backward-compatible baseline.
-  // Additional slots are gated by the paid-top-up tier.
-  if (existingCount === 0) return { accountId: options.accountId ?? `acct_${randomUUID()}` };
-  if (summary.tier.perPlatform === 0) {
-    throw new Error(
-      `Top up at least $9.90 in one payment to add another ${platform} account. Largest paid top-up: $${(summary.largestTopupMilliUsd / 1000).toFixed(2)}.`,
-    );
-  }
-  if (summary.platforms[platform].remaining <= 0) {
-    throw new Error(
-      `${platform} account limit reached (${summary.platforms[platform].used}/${summary.tier.perPlatform}). ` +
-        `${summary.tier.nextTierMilliUsd ? `Make a single top-up of $${(summary.tier.nextTierMilliUsd / 1000).toFixed(2)} for ${accountTierFor(summary.tier.nextTierMilliUsd).perPlatform} per platform.` : "Disconnect an account first."}`,
-    );
-  }
   return { accountId: options.accountId ?? `acct_${randomUUID()}` };
 }
 
@@ -89,7 +72,7 @@ export function registerCloudAccountsTool(
     {
       title: "Cloud account slots and limits",
       description:
-        "Show or claim per-platform account slots. A single one-time $9.90 paid top-up unlocks 3 accounts per platform; a single $49.90 payment unlocks 10 per platform. Smaller top-ups do not accumulate toward these unlocks. Free starter credit and free promotional credit do not count. Actions: status, claim.",
+        "Show or claim the single per-platform account slot. Every workspace includes one account per platform; multi-account is coming soon and is not sold yet. Actions: status, claim.",
       inputSchema: z.object({
         action: z.enum(["status", "claim"]),
         platform: z.enum(["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "facebook"]).optional(),
@@ -112,6 +95,3 @@ export function registerCloudAccountsTool(
     },
   );
 }
-
-
-

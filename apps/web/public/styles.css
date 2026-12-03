@@ -2390,6 +2390,23 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   width: auto;
 }
 
+.account-actions .pending-badge {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(184, 245, 208, 0.18);
+  border-radius: 999px;
+  color: var(--muted, #9aa39d);
+  font-family: "Space Mono", ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
 .account-foot {
   margin-top: 14px;
   padding-top: 12px;

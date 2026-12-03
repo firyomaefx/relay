@@ -239,16 +239,14 @@ Billing is implemented in the **cloud MCP** mode. Self-hosted owner mode is not 
 
 Production currently has **no live payment provider configured**. The Billing screen truthfully states that live card checkout is not configured and directs top-ups through the operator. Adding a live provider is a separate integration step.
 
-### Cloud account slots
+### Cloud accounts
 
-- **$10 lifetime paid top-up** unlocks **3 accounts per platform**
-- **$50 lifetime paid top-up** unlocks **10 accounts per platform**
-- Free starter credit does not count
-- The first account per platform is the baseline
-- `relay_cloud_accounts` shows the tier, used slots and remaining slots
-- `relay_connect` accepts `account_id` and `label` for additional accounts
-- `relay_post` accepts `account_ids` to choose the publishing account per platform
-- Auto-reply currently runs on the primary Threads account only; extra Threads accounts do not auto-reply
+- **One account per platform** is included for every workspace.
+- Top-ups buy publishing credit only; they do not add account slots.
+- **Multi-account is coming soon** and is not sold or exposed in the console yet.
+- `relay_cloud_accounts` reports the single slot; a second account is rejected.
+- `relay_post` accepts `account_ids` for future compatibility, but the current release has one account per platform.
+- Auto-reply currently runs on the primary Threads account only.
 
 ### Automatic Threads replies
 

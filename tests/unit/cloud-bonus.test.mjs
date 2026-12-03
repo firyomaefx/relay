@@ -44,18 +44,18 @@ test("grant writes a bonus ledger entry, returns entry id and new balance", asyn
   }
 });
 
-test("bonus credit never counts as a top-up, unlock or tier", async () => {
+test("bonus credit never counts as a top-up and cannot unlock multi-account", async () => {
   const { deps, ledger, alice, close } = await setup();
   try {
     grantBonusCredit(deps, { customer_id: alice.id, amount_usd: 100, reason: "test grant" });
     assert.equal(ledger.largestTopup(alice.id), 0);
     assert.equal(ledger.totalTopups(alice.id), 0);
-    assert.equal(accountTierFor(ledger.largestTopup(alice.id)).id, "locked");
+    assert.equal(accountTierFor(ledger.largestTopup(alice.id)).id, "single");
     // A real top-up still behaves exactly as before.
     ledger.recordTopup({ customerId: alice.id, amount: 9900, reference: "BANK-BONUS-1", note: "paid" });
     assert.equal(ledger.largestTopup(alice.id), 9900);
     assert.equal(ledger.totalTopups(alice.id), 9900);
-    assert.equal(accountTierFor(ledger.largestTopup(alice.id)).id, "starter");
+    assert.equal(accountTierFor(ledger.largestTopup(alice.id)).id, "single");
     // The bonus is spendable balance.
     assert.equal(ledger.balance(alice.id), 109_900);
   } finally {

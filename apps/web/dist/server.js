@@ -4,14 +4,14 @@
  * Serves the single-page console from ../public and a JSON API over the same
  * RelayService used by the MCP server. No framework, no external dependencies.
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { errorMessage, isPlatformId, RelayError, } from "@relay/core";
 import { createRelay } from "@relay/platforms";
-import { PriceTable, TenantManager, authenticateApiKey, defaultPricePath, effectiveFreeLimit, issueCustomerInvite, } from "@relay/cloud";
+import { PriceTable, TenantManager, assertAccountCanConnect, authenticateApiKey, defaultPricePath, effectiveFreeLimit, issueCustomerInvite, } from "@relay/cloud";
 import { CLIENT_MATRIX, generateArtifact } from "@relay/connector";
 import { openCloudAdmin, handleCloudAdmin } from "./cloud-admin.js";
 import { createConnectSession, lookupConnectSession, verifyConnectSession } from "./connect-session.js";
@@ -1259,7 +1259,9 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
         const redirectBase = typeof body.redirectBase === "string" && body.redirectBase.trim() ? body.redirectBase.trim() : undefined;
         const label = typeof body.label === "string" && body.label.trim() ? body.label.trim() : undefined;
         const requestedId = typeof body.accountId === "string" && body.accountId.trim() ? body.accountId.trim() : undefined;
-        const accountId = requestedId ?? (body.addAccount === true ? `acct_${randomUUID()}` : undefined);
+        const accounts = await relay.accounts();
+        assertAccountCanConnect(accounts, platform, requestedId);
+        const accountId = requestedId;
         if (platform === "brevo" && typeof body.apiKey === "string" && body.apiKey.trim()) {
             const account = await relay.connectWithApiKey("brevo", body.apiKey.trim(), {
                 ...(label ? { label } : {}),

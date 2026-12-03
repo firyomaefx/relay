@@ -2328,7 +2328,7 @@
         <div class="account-scopes">${(account.scopes ?? []).slice(0, 4).map((scope) => `<span class="scope-tag">${escapeHtml(scope)}</span>`).join("")}</div>
         <div class="account-actions">
           <button class="ghost-btn" type="button" data-connect="${platform}" data-account-id="${escapeAttr(account.id)}">Reconnect</button>
-          <button class="ghost-btn add-account-btn" type="button" data-add-account="${platform}">Add account</button>
+          <span class="pending-badge">Multi-account · pending</span>
           <button class="ghost-btn" type="button" data-disconnect="${platform}" data-account-id="${escapeAttr(account.id)}">Disconnect</button>
         </div>`
       : `<div class="account-empty">${ICONS.lock}<span>${escapeHtml(needsSetup ? "LinkedIn app credentials are missing. Add them in Settings to sign in live." : meta.emptyNote)}</span></div>
@@ -2383,8 +2383,8 @@
       },
       {
         num: "03",
-        title: "Tokens stay local",
-        text: "Access tokens are encrypted at rest inside the Relay data directory. There is no Relay cloud.",
+        title: "One account per platform",
+        text: "Every workspace includes one account per platform. Multi-account is coming soon and is not sold yet.",
       },
     ].map((note) => `<div class="note-item"><p class="note-num">${note.num}</p><h4>${escapeHtml(note.title)}</h4><p>${escapeHtml(note.text)}</p></div>`).join("");
     observeReveals(els.accountsGrid);
@@ -2414,13 +2414,6 @@
     } catch (error) {
       toast({ tone: "error", title: "Sign-in failed", text: error.message });
     }
-  }
-
-  async function addPlatformAccount(platform) {
-    const suggested = `${PLATFORM_META[platform].name} secondary`;
-    const label = window.prompt(`Label for the new ${PLATFORM_META[platform].name} account`, suggested);
-    if (label === null) return;
-    await connectPlatform(platform, { addAccount: true, label: label.trim() || suggested });
   }
 
   async function disconnectPlatform(platform, accountId) {
@@ -3776,11 +3769,6 @@
       const target = event.target.closest("[data-target]");
       if (target) {
         togglePlatform(target.dataset.target);
-        return;
-      }
-      const addAccount = event.target.closest("[data-add-account]");
-      if (addAccount) {
-        void addPlatformAccount(addAccount.dataset.addAccount);
         return;
       }
       const connect = event.target.closest("[data-connect]");

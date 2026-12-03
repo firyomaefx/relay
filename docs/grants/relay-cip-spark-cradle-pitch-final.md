@@ -47,7 +47,7 @@ Relay removes the copy-paste, the platform-specific mistakes and the comment bac
 ## 4. The product — already built, already live
 
 ### 4.1 One console, five platforms
-Compose once, validate per platform, preview natively, schedule or publish to X, Threads, TikTok, YouTube and Instagram. Platform-specific rules — character limits, carousel counts, video constraints, TikTok privacy, thread chaining — are enforced before publishing.
+Compose once, validate per platform, preview natively, schedule or publish to X, Threads, TikTok, YouTube and Instagram. Each workspace currently connects one account per platform; multi-account is the next release. Platform-specific rules — character limits, carousel counts, video constraints, TikTok privacy, thread chaining — are enforced before publishing.
 
 ### 4.2 MCP: the agent distribution wedge
 Relay exposes **19 MCP tools** to Claude, Cursor, Grok and other agents:
@@ -105,11 +105,12 @@ Password-protected console, signed HttpOnly session, encrypted OAuth tokens, AES
 
 ## 7. Business model and path to revenue
 
-| Plan | Indicative price | Target customer |
+| Launch offer | Indicative price | Included |
 |---|---|---|
-| Solo | RM49/month | 1 founder, 3 accounts |
-| Business | RM149/month | 2–5 accounts, approvals, auto-reply, MCP |
-| Agency | RM399/month | Multi-client workspaces, seats, priority support |
+| Starter credit pack | US$9.90 one-time | One account per platform, Threads auto-reply (bring your own DeepSeek key), publishing credit |
+| Scale credit pack | US$49.90 one-time | One account per platform, extra publishing credit; multi-account is a post-grant roadmap item |
+
+**Post-grant roadmap (not sold today):** 3 accounts per platform, then 10 accounts per platform, team seats and agency workspaces. Multi-account is visibly marked “coming soon” in the product.
 
 **Revenue logic:** recurring subscription + onboarding/automation services. AI and platform API costs are usage-managed; gross margin target [X]% validated during the grant period.
 

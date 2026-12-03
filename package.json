@@ -27,6 +27,7 @@
     "go-live:cloud": "node tools/cloud-go-live.mjs",
     "wait:system-ready": "node tools/wait-for-system-ready.mjs",
     "smoke": "node tests/smoke.mjs",
+    "demo:seed": "node tools/seed-demo-workspaces.mjs",
     "batch": "node tools/relay-batch.mjs",
     "youtube-max": "node tools/youtube-max-upload.mjs",
     "mcp:http": "node apps/mcp/dist/index.js --http --port 4320",

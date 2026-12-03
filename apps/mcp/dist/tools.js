@@ -137,7 +137,7 @@ const postInputSchema = z.object({
 });
 const connectInputSchema = z.object({
     platform: platformEnum.describe('Platform to connect: "x", "threads", "tiktok", "youtube", "instagram", "linkedin", "brevo", or "facebook" (when the Facebook Pages flag is enabled).'),
-    account_id: z.string().min(1).optional().describe("Optional account id from a claimed cloud slot. Omit for a normal new account."),
+    account_id: z.string().min(1).optional().describe("Optional existing account id for reconnect. One account per platform is included today; multi-account is coming soon."),
     label: z.string().min(1).max(60).optional().describe("Optional visible label, e.g. Agency X."),
     api_key: z
         .string()
@@ -147,7 +147,7 @@ const connectInputSchema = z.object({
 });
 const disconnectInputSchema = z.object({
     platform: platformEnum.describe('Platform to disconnect: "x", "threads", "tiktok", "youtube", "instagram", "linkedin" or "facebook".'),
-    account_id: z.string().min(1).optional().describe("Optional account id; omit to disconnect all accounts on the platform."),
+    account_id: z.string().min(1).optional().describe("Optional account id; omit to disconnect the platform account."),
 });
 const cancelInputSchema = z.object({
     job_id: z.string().min(1).describe('Queued job id, as returned by relay_post or relay_queue (for example "job_...").'),

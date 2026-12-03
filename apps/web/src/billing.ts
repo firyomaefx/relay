@@ -17,8 +17,8 @@ export interface CheckoutSession {
 
 /** Self-serve top-up plans. Amounts are milliUSD (9_900 = US$9.90). */
 export const TOPUP_PLANS = {
-  starter: { amountMilli: 9_900, label: "Relay Cloud top-up US$9.90 (3 accounts per platform)" },
-  scale: { amountMilli: 49_900, label: "Relay Cloud top-up US$49.90 (10 accounts per platform)" },
+  starter: { amountMilli: 9_900, label: "Relay Cloud credit US$9.90 (one account per platform)" },
+  scale: { amountMilli: 49_900, label: "Relay Cloud credit US$49.90 (one account per platform; multi-account coming soon)" },
 } as const;
 
 export type TopupPlanId = keyof typeof TOPUP_PLANS;

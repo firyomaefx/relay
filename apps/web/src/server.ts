@@ -21,6 +21,7 @@ import { createRelay } from "@relay/platforms";
 import {
   PriceTable,
   TenantManager,
+  assertAccountCanConnect,
   authenticateApiKey,
   defaultPricePath,
   effectiveFreeLimit,
@@ -1404,7 +1405,9 @@ async function handleApi(
     const redirectBase = typeof body.redirectBase === "string" && body.redirectBase.trim() ? body.redirectBase.trim() : undefined;
     const label = typeof body.label === "string" && body.label.trim() ? body.label.trim() : undefined;
     const requestedId = typeof body.accountId === "string" && body.accountId.trim() ? body.accountId.trim() : undefined;
-    const accountId = requestedId ?? (body.addAccount === true ? `acct_${randomUUID()}` : undefined);
+    const accounts = await relay.accounts();
+    assertAccountCanConnect(accounts, platform, requestedId);
+    const accountId = requestedId;
     if (platform === "brevo" && typeof body.apiKey === "string" && body.apiKey.trim()) {
       const account = await relay.connectWithApiKey("brevo", body.apiKey.trim(), {
         ...(label ? { label } : {}),

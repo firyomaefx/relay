@@ -6,8 +6,8 @@ import test from "node:test";
 import { CloudLedger, CloudStore } from "../../packages/cloud/dist/index.js";
 import { cleanupTempDir, makeTempDir, repoRoot, sleep, spawnNode, waitFor } from "../helpers.mjs";
 
-const TOKEN_KEY = Buffer.alloc(32, 45).toString("base64");
-const PORT = 44999;
+const TOKEN_KEY = Buffer.alloc(32, 46).toString("base64");
+const PORT = 44997;
 
 async function call(base, key, name, args = {}) {
   const response = await fetch(`${base}/mcp`, {
@@ -19,8 +19,8 @@ async function call(base, key, name, args = {}) {
   return { isError: Boolean(body?.result?.isError), text: String(body?.result?.content?.[0]?.text ?? "") };
 }
 
-test("cloud accounts unlock 3 per platform at $10 and 10 per platform at $50", async () => {
-  const dir = await makeTempDir("relay-multi-cloud-");
+test("cloud supports exactly one account per platform; top-ups do not unlock multi-account", async () => {
+  const dir = await makeTempDir("relay-single-cloud-");
   const dbPath = path.join(dir, "cloud.sqlite");
   const pricePath = path.join(dir, "prices.json");
   const { writeFileSync } = await import("node:fs");
@@ -29,8 +29,8 @@ test("cloud accounts unlock 3 per platform at $10 and 10 per platform at $50", a
     free_excluded_platforms: ["x"], prices: { x: { text: 20 }, threads: { text: 20 } },
   }));
   const store = CloudStore.open(dbPath);
-  const customer = store.createCustomer({ displayName: "Multi Account Customer" });
-  const key = store.createApiKey(customer.id, "multi");
+  const customer = store.createCustomer({ displayName: "Single Account Customer" });
+  const key = store.createApiKey(customer.id, "single");
   store.close();
 
   const child = spawnNode("apps/mcp/dist/cloud-entry.js", {
@@ -50,34 +50,29 @@ test("cloud accounts unlock 3 per platform at $10 and 10 per platform at $50", a
       try { return (await fetch(`${base}/health`)).ok; } catch { return false; }
     }, { label: "cloud MCP health" });
 
-    // The first account per platform is the legacy baseline.
     assert.equal((await call(base, key.key, "relay_connect", { platform: "x" })).isError, false);
-    const blocked = await call(base, key.key, "relay_connect", { platform: "x" });
-    assert.equal(blocked.isError, true);
-    assert.match(blocked.text, /Top up at least \$9\.90/);
+    const second = await call(base, key.key, "relay_connect", { platform: "x" });
+    assert.equal(second.isError, true);
+    assert.match(second.text, /one account per platform/i);
 
+    // Any paid top-up remains credit only. It must not unlock a second account.
     ledger = new CloudLedger(dbPath);
-    ledger.recordTopup({ customerId: customer.id, amount: 9900, reference: "MULTI-9.90" });
-    assert.equal((await call(base, key.key, "relay_connect", { platform: "x" })).isError, false);
-    assert.equal((await call(base, key.key, "relay_connect", { platform: "x" })).isError, false);
-    const fourth = await call(base, key.key, "relay_connect", { platform: "x" });
-    assert.equal(fourth.isError, true);
-    assert.match(fourth.text, /account limit reached \(3\/3\)/);
+    ledger.recordTopup({ customerId: customer.id, amount: 9900, reference: "SINGLE-9.90" });
+    const secondAfterStarter = await call(base, key.key, "relay_connect", { platform: "x" });
+    assert.equal(secondAfterStarter.isError, true);
+    assert.match(secondAfterStarter.text, /coming soon/i);
 
-    ledger.recordTopup({ customerId: customer.id, amount: 49900, reference: "MULTI-49.90" });
-    for (let index = 4; index <= 10; index += 1) {
-      const connected = await call(base, key.key, "relay_connect", { platform: "x", label: `X ${index}` });
-      assert.equal(connected.isError, false, connected.text);
-    }
-    const eleventh = await call(base, key.key, "relay_connect", { platform: "x" });
-    assert.equal(eleventh.isError, true);
-    assert.match(eleventh.text, /account limit reached \(10\/10\)/);
+    ledger.recordTopup({ customerId: customer.id, amount: 49900, reference: "SINGLE-49.90" });
+    const secondAfterScale = await call(base, key.key, "relay_connect", { platform: "x" });
+    assert.equal(secondAfterScale.isError, true);
+    assert.match(secondAfterScale.text, /coming soon/i);
 
     const status = await call(base, key.key, "relay_cloud_accounts", { action: "status" });
     const body = JSON.parse(status.text);
-    assert.equal(body.tier.id, "scale");
-    assert.equal(body.platforms.x.used, 10);
-    assert.equal(body.platforms.x.limit, 10);
+    assert.equal(body.tier.id, "single");
+    assert.equal(body.multiAccount, "pending");
+    assert.equal(body.platforms.x.used, 1);
+    assert.equal(body.platforms.x.limit, 1);
   } finally {
     child.kill("SIGTERM");
     ledger?.close();
@@ -85,4 +80,3 @@ test("cloud accounts unlock 3 per platform at $10 and 10 per platform at $50", a
     await cleanupTempDir(dir);
   }
 });
-

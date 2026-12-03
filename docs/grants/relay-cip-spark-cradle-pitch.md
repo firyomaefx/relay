@@ -101,11 +101,12 @@ This is real working software, not a concept deck.
 
 Indicative subscription tiers:
 
-| Plan | Price | Included |
+| Launch offer | Price | Included |
 |---|---|---|
-| Solo | RM49/month | 3 accounts, scheduling, basic analytics |
-| Business | RM149/month | 5 accounts, approvals, auto-reply, MCP |
-| Agency | RM399/month | Client workspaces, team seats, priority support |
+| Starter credit pack | US$9.90 one-time | One account per platform, Threads auto-reply, publishing credit |
+| Scale credit pack | US$49.90 one-time | One account per platform, extra publishing credit; multi-account is a post-grant roadmap item |
+
+**Post-grant roadmap (not sold today):** 3 accounts per platform, then 10 accounts per platform, team seats and agency workspaces.
 
 Plus optional setup/automation services. Pricing must be validated with design partners before the grant submission.
 

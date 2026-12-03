@@ -70,25 +70,26 @@ test("POST /api/connect/x connects a simulated X account", async () => {
   assert.equal(entry.live, false, "forced mock mode must never report live publishing");
 });
 
-test("POST /api/connect/:platform addAccount creates a second account and disconnects by id", async () => {
+test("POST /api/connect/:platform rejects a second account and allows reconnect", async () => {
+  const initial = await httpJson(server.baseUrl, "/api/state");
+  const existing = (initial.json.accounts ?? []).find((account) => account.platform === "x");
+  assert.ok(existing, "the first X account should exist from the previous test");
+
   const added = await httpJson(server.baseUrl, "/api/connect/x", {
     method: "POST",
     body: { addAccount: true, label: "Agency X" },
   });
-  assert.equal(added.ok, true, `add account failed: ${requestSummary(added)}`);
-  assert.match(added.json.account.id, /^acct_/);
-  assert.equal(added.json.account.label, "Agency X");
+  assert.equal(added.ok, false, "a second X account must be rejected");
+  assert.equal(added.json.code, "cloud_multi_account_pending");
+  assert.match(added.json.error, /one account per platform/i);
 
-  const state = await httpJson(server.baseUrl, "/api/state");
-  const accounts = (state.json.accounts ?? []).filter((account) => account.platform === "x");
-  assert.equal(accounts.length, 2, "the primary X account and the added account must both exist");
-  assert.ok(accounts.some((account) => account.id === added.json.account.id));
-
-  const removed = await httpJson(server.baseUrl, "/api/disconnect/x", {
+  const reconnect = await httpJson(server.baseUrl, "/api/connect/x", {
     method: "POST",
-    body: { accountId: added.json.account.id },
+    body: { accountId: existing.id },
   });
-  assert.equal(removed.ok, true, `disconnect by account id failed: ${requestSummary(removed)}`);
+  assert.equal(reconnect.ok, true, `reconnect failed: ${requestSummary(reconnect)}`);
+  assert.equal(reconnect.json.account.id, existing.id);
+
   const after = await httpJson(server.baseUrl, "/api/state");
   assert.equal((after.json.accounts ?? []).filter((account) => account.platform === "x").length, 1);
 });
