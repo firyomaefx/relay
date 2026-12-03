@@ -40,6 +40,21 @@ through the operator workflow. Do not point it at a database you have not backed
 
 ## 4. Prepare the five accounts
 
+Public registration is temporarily available at `/register`. A registration does
+not create a customer; it creates a pending request. Approve it in `/cloud-admin`
+before sending the setup email.
+
+Registration settings for the demo:
+
+```text
+RELAY_OPEN_REGISTRATION=1
+RELAY_WAITLIST_AUTO_APPROVE=0
+RELAY_WAITLIST_LIMIT=25
+```
+
+Set `RELAY_OPEN_REGISTRATION=0` after the grant to close registration and hide the
+Register CTA. Existing customers remain active.
+
 For each setup URL:
 
 1. Open it in a separate browser profile or incognito window.
