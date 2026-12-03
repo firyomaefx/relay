@@ -48,6 +48,7 @@ test("five registrations verify and become login-ready only after approval", asy
       RELAY_OPEN_REGISTRATION: "1",
       RELAY_WAITLIST_AUTO_APPROVE: "1",
       RELAY_WAITLIST_LIMIT: "25",
+      RELAY_REGISTRATION_LIMIT: "5",
       RELAY_EMAIL_FROM: "Relay <hello@relay.test>",
       RELAY_RESEND_API_KEY: "test-key",
       RELAY_RESEND_API_BASE: `http://127.0.0.1:${EMAIL_PORT}`,
@@ -67,6 +68,13 @@ test("five registrations verify and become login-ready only after approval", asy
       assert.equal(response.status, 201, `registration failed: ${requestSummary(response)}`);
       assert.equal(response.json.status, "unverified");
     }
+
+    const overLimit = await httpJson(server.baseUrl, "/api/register", {
+      method: "POST",
+      body: { name: "Over Limit", email: "over-limit@example.test", password: PASSWORD, confirmPassword: PASSWORD },
+    });
+    assert.equal(overLimit.status, 409, requestSummary(overLimit));
+    assert.equal(overLimit.json.code, "registration_full");
 
     const verifyUrls = messages
       .filter((message) => String(message.subject ?? "").includes("Verify your Relay Cloud registration"))

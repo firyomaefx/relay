@@ -612,6 +612,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
       if (password !== confirmPassword) {
         throw new RelayError("Passwords do not match.", "registration_password_mismatch", undefined, 400);
       }
+      const registrationLimit = (() => {
+        const parsed = Number(process.env.RELAY_REGISTRATION_LIMIT ?? process.env.RELAY_WAITLIST_LIMIT ?? "25");
+        return Number.isInteger(parsed) && parsed > 0 ? parsed : 25;
+      })();
+      if (deps.cloudAdmin.store.pendingRegistrationActiveCount() >= registrationLimit) {
+        throw new RelayError("Registration is full for this batch. Join the waitlist.", "registration_full", undefined, 409);
+      }
       const existing = deps.cloudAdmin.store.getPendingRegistrationByEmail(email);
       if (existing) {
         sendJson(res, 200, {

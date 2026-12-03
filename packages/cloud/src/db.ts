@@ -932,6 +932,11 @@ export class CloudStore {
     return this.getPendingRegistration(id);
   }
 
+  pendingRegistrationActiveCount(): number {
+    const row = this.db.prepare("SELECT COUNT(*) AS n FROM pending_registrations WHERE status IN ('unverified', 'pending_approval', 'approved')").get() as { n: number };
+    return Number(row.n);
+  }
+
   pendingRegistrationStatusCounts(): Record<string, number> {
     const rows = this.db.prepare("SELECT status, COUNT(*) AS n FROM pending_registrations GROUP BY status").all() as Array<{ status: string; n: number }>;
     return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
