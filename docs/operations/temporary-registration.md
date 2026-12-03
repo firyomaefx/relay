@@ -21,6 +21,7 @@ No setup link. No second password step.
 RELAY_OPEN_REGISTRATION=1
 RELAY_WAITLIST_AUTO_APPROVE=0
 RELAY_WAITLIST_LIMIT=25
+RELAY_REGISTRATION_LIMIT=25
 ```
 
 Registration is independent of the old waitlist and does not use waitlist auto-approval.
