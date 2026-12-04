@@ -270,7 +270,7 @@ export class BrevoAdapter implements PlatformAdapter {
         headers: headers(key),
         body: JSON.stringify({
           listIds: [listId],
-          fileBody: `email\n${batch.join("\n")}`,
+          fileBody: `EMAIL\n${batch.join("\n")}`,
           updateExistingContacts: true,
           emptyContactsAttributes: false,
         }),
