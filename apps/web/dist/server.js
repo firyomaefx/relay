@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { errorMessage, isPlatformId, RelayError, DEFAULT_EMAIL_AUDIENCE_LIMITS, EmailAudienceStore, parseEmailAudienceFile, parseEmailAudiencePaste, } from "@relay/core";
 import { createRelay } from "@relay/platforms";
 import { PriceTable, TenantManager, assertAccountCanConnect, authenticateApiKey, defaultPricePath, effectiveFreeLimit, issueCustomerInvite, } from "@relay/cloud";
-import { CLIENT_MATRIX, generateArtifact, verifyMcp } from "@relay/connector";
+import { CLIENT_MATRIX, generateArtifact, probeMcpTool, verifyMcp } from "@relay/connector";
 import { openCloudAdmin, handleCloudAdmin } from "./cloud-admin.js";
 import { createConnectSession, lookupConnectSession, verifyConnectSession } from "./connect-session.js";
 import { r2MediaConfig, uploadR2Media } from "./r2.js";
@@ -1378,6 +1378,17 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
             sendJson(res, 200, { queue: await relay.listQueue() });
             return;
         }
+        if (method === "GET" && resource === "analytics") {
+            const raw = url.searchParams.get("days");
+            const days = raw !== null && /^\d+$/.test(raw) ? Number(raw) : 30;
+            const refresh = /^(1|true|yes)$/i.test(url.searchParams.get("refresh") ?? "");
+            sendJson(res, 200, await relay.getAnalytics(days, refresh));
+            return;
+        }
+        if (method === "POST" && resource === "analytics" && segments[2] === "refresh") {
+            sendJson(res, 200, await relay.getAnalytics(30, true));
+            return;
+        }
         if (method === "GET" && resource === "history") {
             const raw = url.searchParams.get("limit");
             const limit = raw !== null && /^\d+$/.test(raw) ? Number(raw) : 50;
@@ -1455,7 +1466,22 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
             try {
                 const result = await verifyMcp(url.toString(), rawToken);
                 store.markCustomerMcpVerified(mcpCustomer.id);
-                sendJson(res, 200, { ok: true, toolCount: result.toolCount, protocolVersion: result.protocolVersion });
+                let testRun;
+                if (body.testRun === true) {
+                    try {
+                        const probe = await probeMcpTool(url.toString(), rawToken);
+                        testRun = { ok: true, accountCount: probe.accountCount, summary: probe.summary };
+                    }
+                    catch (error) {
+                        testRun = { ok: false, error: errorMessage(error).slice(0, 300) };
+                    }
+                }
+                sendJson(res, 200, {
+                    ok: true,
+                    toolCount: result.toolCount,
+                    protocolVersion: result.protocolVersion,
+                    ...(testRun ? { testRun } : {}),
+                });
             }
             catch (error) {
                 store.touchCustomerMcpChecked(mcpCustomer.id);

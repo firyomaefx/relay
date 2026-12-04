@@ -12,6 +12,7 @@ import type {
   EmailOutboundIndexEntry,
   EmailProgramState,
   PlatformId,
+  PostMetric,
   PostRecord,
   QueueJob,
   ThreadsAutoReplyState,
@@ -38,6 +39,8 @@ export interface DbData {
   /** Additional accounts keyed by account id. */
   extraAccounts: Record<string, StoredAccount>;
   posts: PostRecord[];
+  /** Free-platform post metrics keyed by platform:postId. */
+  analytics: Record<string, PostMetric>;
   queue: QueueJob[];
   oauth: Record<string, PendingAuth>;
   threadsAutoReply: ThreadsAutoReplyState;
@@ -75,6 +78,7 @@ function emptyDb(): DbData {
     accounts: {},
     extraAccounts: {},
     posts: [],
+    analytics: {},
     queue: [],
     oauth: {},
     threadsAutoReply: emptyThreadsAutoReplyState(),
@@ -204,6 +208,9 @@ function normalize(raw: string): DbData {
     accounts: parsed.accounts ?? {},
     extraAccounts: parsed.extraAccounts ?? {},
     posts: Array.isArray(parsed.posts) ? parsed.posts : [],
+    analytics: parsed.analytics && typeof parsed.analytics === "object" && !Array.isArray(parsed.analytics)
+      ? parsed.analytics as Record<string, PostMetric>
+      : {},
     queue: Array.isArray(parsed.queue) ? parsed.queue : [],
     oauth: parsed.oauth ?? {},
     threadsAutoReply: {

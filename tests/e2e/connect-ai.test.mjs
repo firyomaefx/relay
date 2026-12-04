@@ -94,6 +94,13 @@ test("approved customer can create, inspect and replace a Connect AI link", asyn
       verifier.close();
     }
 
+    const analytics = await fetch(`${running.url}/api/analytics?days=30`, { headers: { cookie } });
+    assert.equal(analytics.status, 200);
+    const performance = await analytics.json();
+    assert.equal(performance.days, 30);
+    assert.equal(performance.totals.posts, 0);
+    assert.ok(Array.isArray(performance.platforms));
+
     const dismissed = await fetch(`${running.url}/api/mcp/connection/dismiss`, {
       method: "POST",
       headers: { "content-type": "application/json", cookie },

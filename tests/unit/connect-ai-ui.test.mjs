@@ -23,6 +23,9 @@ test("Connect AI screen and provider cards are present", () => {
   assert.match(html, /id="connectAiStepDone"/);
   assert.match(html, /id="connectAiChoiceGrid"/);
   assert.match(html, /id="connectAiPrimaryBtn"/);
+  assert.match(html, /id="connectAiSetupBtn"/);
+  assert.match(js, /page path|copyConnectAiSetup|Copy setup steps/);
+  assert.match(js, /testRun: true/);
   assert.match(html, /id="connectAiUrl"/);
   assert.match(html, /id="connectAiTestBtn"/);
   assert.match(js, /CONNECT_AI_PROVIDERS/);
@@ -33,6 +36,13 @@ test("Connect AI screen and provider cards are present", () => {
   assert.match(css, /\.connect-wizard/);
   assert.match(css, /\.connect-choice\b/);
   assert.match(css, /\.connect-progress/);
+});
+
+test("credit balance is shown only in Billing", () => {
+  assert.equal(/id="creditCard"/.test(html), false);
+  assert.equal(/id="historyCredit"/.test(html), false);
+  assert.match(html, /This is your only balance/);
+  assert.match(html, /View wallet in Billing/);
 });
 
 test("customer onboarding routes to Connect AI and can be dismissed", () => {

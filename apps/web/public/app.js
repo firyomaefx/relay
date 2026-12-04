@@ -175,11 +175,15 @@
     mcpRevealed: false,
     mcpChecking: false,
     mcpToolCount: 0,
+    analytics: null,
+    analyticsFetchedAt: 0,
+    analyticsLoading: false,
     connectAiStep: null,
     connectAiProvider: "claude",
     connectAiTesting: false,
     connectAiTestMessage: "",
     connectAiTestTone: "",
+    connectAiTestRun: null,
     screen: "compose",
     seeded: false,
     selected: new Set(),
@@ -632,51 +636,6 @@
   /* ------------------------------------------------------------------ *
    * Chrome (topbar, sidebar, banner)
    * ------------------------------------------------------------------ */
-  let creditFetchedAt = 0;
-  let creditLoading = false;
-
-  async function loadCreditBalance(force = false) {
-    if (!els.creditCard) return;
-    if (!state.session?.protected) {
-      els.creditCard.hidden = true;
-      return;
-    }
-    if (creditLoading || (!force && Date.now() - creditFetchedAt < 15_000)) return;
-    creditLoading = true;
-    try {
-      const response = await fetch("/api/cloud/me", { credentials: "same-origin" });
-      if (!response.ok) {
-        els.creditCard.hidden = true;
-        return;
-      }
-      const data = await response.json();
-      const available = Number(data.balance?.available ?? 0);
-      const freeRemaining = Number(data.freeCredit?.remaining ?? 0);
-      const total = available + (Number.isFinite(freeRemaining) ? freeRemaining : 0);
-      // Show cash and free separately so a $0 cash + $8.50 free is not mistaken
-      // as $8.50 spendable for X (which is excluded from free credit for non-owners).
-      // Owner free credit DOES cover X (see cloud-finance pricingConfig).
-      const isOwner = Boolean(data.customer?.owner ?? data.freeCredit?.owner ?? false);
-      const freeLabel = isOwner ? "free (covers X)" : "free (excl. X)";
-      els.creditBalance.textContent = `$${(Math.max(0, total) / 1000).toFixed(2)}`;
-      els.creditFree.textContent = Number.isFinite(freeRemaining)
-        ? `\u00a0·\u00a0$${(Math.max(0, available) / 1000).toFixed(2)} cash + $${(Math.max(0, freeRemaining) / 1000).toFixed(2)} ${freeLabel}`
-        : `\u00a0·\u00a0$${(Math.max(0, available) / 1000).toFixed(2)} cash`;
-      if (els.historyCredit) els.historyCredit.textContent = `$${(Math.max(0, total) / 1000).toFixed(2)}`;
-      if (els.historyCreditFree) {
-        els.historyCreditFree.textContent = Number.isFinite(freeRemaining)
-          ? `$${(Math.max(0, available) / 1000).toFixed(2)} cash + $${(Math.max(0, freeRemaining) / 1000).toFixed(2)} ${freeLabel} included`
-          : "";
-      }
-      els.creditCard.hidden = false;
-      creditFetchedAt = Date.now();
-    } catch {
-      els.creditCard.hidden = true;
-    } finally {
-      creditLoading = false;
-    }
-  }
-
   function renderChrome() {
     const settings = state.settings;
     if (!settings) return;
@@ -721,7 +680,6 @@
     if (els.topbarLogoutBtn) els.topbarLogoutBtn.hidden = !protectedMode;
     els.sessionRow.hidden = !protectedMode;
     els.settingsLogoutBtn.hidden = !protectedMode;
-    void loadCreditBalance();
 
     els.settingsModeBadge.dataset.mode = mock ? "mock" : "live";
     const settingsModeText = els.settingsModeBadge.querySelector("span:last-child");
@@ -1427,7 +1385,6 @@
     try {
       const result = await api("/api/posts", { method: "POST", body: { draft } });
       state.lastResult = result;
-      void loadCreditBalance(true);
       renderResults();
       if (result.report && !result.report.ok) {
         state.validation = result.report;
@@ -2289,6 +2246,110 @@
       els.homeNextBtn.textContent = aiFirst ? "Connect AI" : hasAccounts ? "See calendar" : "Connect an account";
       els.homeNextBtn.dataset.goto = aiFirst ? "connect-ai" : hasAccounts ? "queue" : "accounts";
     }
+    void loadPerformance();
+  }
+
+  function compactNumber(value) {
+    const number = Number(value) || 0;
+    if (number >= 1_000_000) return `${(number / 1_000_000).toFixed(number >= 10_000_000 ? 0 : 1)}M`;
+    if (number >= 1_000) return `${(number / 1_000).toFixed(number >= 10_000 ? 0 : 1)}K`;
+    return String(number);
+  }
+
+  async function loadPerformance(force = false) {
+    if (!els.homePerfBody || state.analyticsLoading) return;
+    if (!force && state.analytics && Date.now() - state.analyticsFetchedAt < 60_000) {
+      renderPerformance();
+      return;
+    }
+    state.analyticsLoading = true;
+    if (!state.analytics) els.homePerfBody.innerHTML = '<p class="list-excerpt">Loading performance…</p>';
+    try {
+      const report = await api(`/api/analytics?days=30${force ? `&refresh=1` : ""}`);
+      state.analytics = report;
+      state.analyticsFetchedAt = Date.now();
+    } catch {
+      if (!state.analytics) {
+        els.homePerfBody.innerHTML = '<p class="list-excerpt">Performance is unavailable right now. Try Refresh.</p>';
+      }
+    } finally {
+      state.analyticsLoading = false;
+      renderPerformance();
+    }
+  }
+
+  function renderPerformance() {
+    if (!els.homePerfBody) return;
+    const report = state.analytics;
+    if (!report) return;
+    const active = (report.platforms ?? []).filter((row) => row.status === "ok");
+    const reconnect = (report.platforms ?? []).filter((row) => row.status === "needs_reconnect");
+    const paid = (report.platforms ?? []).filter((row) => row.status === "paid_api");
+    if (els.homePerfSub) {
+      els.homePerfSub.textContent = report.totals?.posts
+        ? `Lifetime metrics for ${report.totals.posts} recent post${report.totals.posts === 1 ? "" : "s"}.`
+        : "Free insights from YouTube, TikTok, Threads and Instagram.";
+    }
+    if (!report.totals?.posts) {
+      if (reconnect.length > 0) {
+        els.homePerfBody.innerHTML = `
+          <div class="home-perf-empty">
+            <p><strong>One more step to see performance.</strong></p>
+            <p>Reconnect ${reconnect.map((row) => escapeHtml(row.label)).join(", ")} to grant insights access.</p>
+          </div>`;
+        if (els.homePerfPlatforms) {
+          els.homePerfPlatforms.innerHTML = reconnect.map((row) => `
+            <div class="home-perf-platform" data-tone="warn">
+              <span>${escapeHtml(row.label)}</span>
+              <strong>${escapeHtml(row.message || "Reconnect to see insights")}</strong>
+              <button class="link-btn" type="button" data-goto="accounts">Reconnect</button>
+            </div>`).join("");
+        }
+      } else {
+        els.homePerfBody.innerHTML = `
+          <div class="home-perf-empty">
+            <p><strong>See how your posts perform.</strong></p>
+            <p>Connect YouTube, TikTok, Threads or Instagram to see views, likes and comments here.</p>
+            <button class="ghost-btn small" type="button" data-goto="accounts">Go to Accounts</button>
+          </div>`;
+        if (els.homePerfPlatforms) els.homePerfPlatforms.innerHTML = "";
+      }
+      if (els.homePerfTop) els.homePerfTop.hidden = true;
+      return;
+    }
+    els.homePerfBody.innerHTML = `
+      <div class="home-perf-metrics">
+        <div><strong>${compactNumber(report.totals.views)}</strong><span>Views</span></div>
+        <div><strong>${compactNumber(report.totals.likes)}</strong><span>Likes</span></div>
+        <div><strong>${compactNumber(report.totals.comments)}</strong><span>Comments</span></div>
+        <div><strong>${compactNumber(report.totals.shares)}</strong><span>Shares</span></div>
+      </div>`;
+    if (els.homePerfPlatforms) {
+      els.homePerfPlatforms.innerHTML = active.map((row) => `
+        <div class="home-perf-platform">
+          <span>${escapeHtml(row.label)}</span>
+          <strong>${compactNumber(row.views)} views</strong>
+          <em>${compactNumber(row.likes)} likes · ${compactNumber(row.comments)} comments</em>
+        </div>`).join("") + reconnect.map((row) => `
+        <div class="home-perf-platform" data-tone="warn">
+          <span>${escapeHtml(row.label)}</span>
+          <strong>Reconnect to see insights</strong>
+          <button class="link-btn" type="button" data-goto="accounts">Reconnect</button>
+        </div>`).join("") + paid.map((row) => `
+        <div class="home-perf-platform" data-tone="muted">
+          <span>${escapeHtml(row.label)}</span>
+          <strong>Paid API required</strong>
+          <em>Not included in free analytics</em>
+        </div>`).join("");
+    }
+    const top = report.topPosts?.[0];
+    if (els.homePerfTop) {
+      els.homePerfTop.hidden = !top;
+      els.homePerfTop.innerHTML = top ? `
+        <span>Top post</span>
+        <strong>${compactNumber(top.views)} views</strong>
+        ${top.url ? `<a href="${escapeAttr(top.url)}" target="_blank" rel="noreferrer">Open post</a>` : ""}` : "";
+    }
   }
 
   async function copyDashboardConfig(kind) {
@@ -2396,6 +2457,52 @@
     renderConnectAi();
   }
 
+  function connectAiSetupBlock() {
+    const url = state.mcpLink?.url ?? "";
+    if (!url) return "";
+    return [
+      "Relay Cloud — connect this MCP server",
+      `URL: ${url}`,
+      "",
+      "Claude web:",
+      "Customize → Connectors → Add custom connector",
+      "Name: Relay Cloud",
+      "URL: paste the URL above",
+      "Sign-in: No sign in → Connect.",
+      "",
+      "ChatGPT:",
+      "Settings → Security and sign-in → Developer mode.",
+      "Plugins → + → Add custom MCP server → paste the URL → No authentication → Create.",
+      "Then enable Relay in the chat with + → Connectors.",
+      "",
+      "Claude Code:",
+      `claude mcp add --transport http relay-cloud "${url}"`,
+      "",
+      "Codex:",
+      `codex mcp add relay-cloud --url "${url}"`,
+      "",
+      "Treat this URL like a password; anyone with it can act as you in Relay.",
+      "",
+      "After connecting, return to Relay and click Test connection.",
+    ].join("\n");
+  }
+
+  async function copyConnectAiSetup() {
+    const block = connectAiSetupBlock();
+    if (!block) {
+      if (els.connectAiTech) els.connectAiTech.open = true;
+      toast({ tone: "info", title: "Link not ready", text: "Wait a moment, then try again." });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(block);
+      toast({ tone: "success", title: "Setup steps copied", text: "Paste them into notes or ask an AI to walk you through." });
+    } catch {
+      if (els.connectAiTech) els.connectAiTech.open = true;
+      toast({ tone: "info", title: "Copy blocked", text: "Open Technical details and copy the link there." });
+    }
+  }
+
   function renderConnectAi() {
     if (!els.connectAiChoiceGrid) return;
     restoreConnectAiLink();
@@ -2471,10 +2578,18 @@
         els.connectAiPrimaryBtn.disabled = !link || state.mcpChecking;
       }
       if (els.connectAiCopyBtn) els.connectAiCopyBtn.disabled = !link;
+      if (els.connectAiSetupBtn) els.connectAiSetupBtn.disabled = !link;
       if (els.connectAiTestBtn) els.connectAiTestBtn.disabled = !link || state.mcpChecking || state.connectAiTesting;
       if (els.connectAiTestResult) {
         els.connectAiTestResult.dataset.tone = state.connectAiTestTone || "";
         els.connectAiTestResult.textContent = state.connectAiTestMessage || "";
+      }
+      if (els.connectAiToolsBody) {
+        els.connectAiToolsBody.innerHTML = link ? `
+          <p>These commands add Relay to a coding agent directly.</p>
+          <pre><code>claude mcp add --transport http relay-cloud "${escapeHtml(link.url)}"</code></pre>
+          <pre><code>codex mcp add relay-cloud --url "${escapeHtml(link.url)}"</code></pre>
+          <p>Cursor: Settings → MCP → Add remote server, then paste the link.</p>` : "";
       }
     }
 
@@ -2483,6 +2598,16 @@
       if (els.connectAiDoneTitle) els.connectAiDoneTitle.textContent = `${doneName} is connected.`;
       if (els.connectAiDoneCopy) els.connectAiDoneCopy.textContent = `Relay is ready. Try one of these in ${doneName}.`;
       if (els.connectAiDoneTools) els.connectAiDoneTools.textContent = state.mcpToolCount ? `${state.mcpToolCount} Relay tools ready.` : "";
+      if (els.connectAiDoneTest) {
+        const run = state.connectAiTestRun;
+        els.connectAiDoneTest.hidden = !run;
+        els.connectAiDoneTest.dataset.tone = run?.ok ? "ok" : "error";
+        els.connectAiDoneTest.textContent = run
+          ? run.ok
+            ? `Test run passed — Relay returned ${Number(run.accountCount) || 0} account${Number(run.accountCount) === 1 ? "" : "s"}.`
+            : `Connected, but the test run needs a retry: ${run.error || "unknown error"}`
+          : "";
+      }
     }
 
     if (link) {
@@ -2599,9 +2724,10 @@
     state.connectAiTestTone = "";
     renderConnectAi();
     try {
-      const result = await api("/api/mcp/connection/verify", { method: "POST", body: { token } });
+      const result = await api("/api/mcp/connection/verify", { method: "POST", body: { token, testRun: true } });
       if (result.ok) {
         state.mcpToolCount = Number(result.toolCount) || 0;
+        state.connectAiTestRun = result.testRun ?? null;
         state.mcp = { ...(state.mcp ?? {}), verifiedAt: new Date().toISOString(), dismissedAt: null };
         state.connectAiStep = "done";
         state.connectAiTestMessage = "";
@@ -2623,6 +2749,7 @@
     state.connectAiProvider = "claude";
     state.connectAiTestMessage = "";
     state.connectAiTestTone = "";
+    state.connectAiTestRun = null;
     state.connectAiStep = "choose";
     renderConnectAi();
     window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
@@ -3651,7 +3778,6 @@
     else if (name === "queue") renderQueue();
     else if (name === "history") {
       renderHistory();
-      void loadCreditBalance(true);
     }
     else if (name === "accounts") renderAccounts();
     if (name === "accounts") syncConnectBanner();
@@ -3973,11 +4099,15 @@
       connectAiProviderSteps: $("#connectAiProviderSteps"),
       connectAiPrimaryBtn: $("#connectAiPrimaryBtn"),
       connectAiCopyBtn: $("#connectAiCopyBtn"),
+      connectAiSetupBtn: $("#connectAiSetupBtn"),
+      connectAiTools: $("#connectAiTools"),
+      connectAiToolsBody: $("#connectAiToolsBody"),
       connectAiTestBtn: $("#connectAiTestBtn"),
       connectAiTestResult: $("#connectAiTestResult"),
       connectAiDoneTitle: $("#connectAiDoneTitle"),
       connectAiDoneCopy: $("#connectAiDoneCopy"),
       connectAiDoneTools: $("#connectAiDoneTools"),
+      connectAiDoneTest: $("#connectAiDoneTest"),
       connectAiResetBtn: $("#connectAiResetBtn"),
       connectAiTech: $("#connectAiTech"),
       connectAiUrl: $("#connectAiUrl"),
@@ -3994,6 +4124,11 @@
       dashEmailProgram: $("#dashEmailProgram"),
       dashHeatmap: $("#dashHeatmap"),
       dashBreakdownTotal: $("#dashBreakdownTotal"),
+      homePerfBody: $("#homePerfBody"),
+      homePerfSub: $("#homePerfSub"),
+      homePerfPlatforms: $("#homePerfPlatforms"),
+      homePerfTop: $("#homePerfTop"),
+      homePerfRefresh: $("#homePerfRefresh"),
       dashBreakdownBar: $("#dashBreakdownBar"),
       dashBarDone: $("#dashBarDone"),
       dashBarPending: $("#dashBarPending"),
@@ -4046,11 +4181,6 @@
       copyTiktokWebBtn: $("#copyTiktokWebBtn"),
       logoutBtn: $("#logoutBtn"),
       topbarLogoutBtn: $("#topbarLogoutBtn"),
-      creditCard: $("#creditCard"),
-      creditBalance: $("#creditBalance"),
-      creditFree: $("#creditFree"),
-      historyCredit: $("#historyCredit"),
-      historyCreditFree: $("#historyCreditFree"),
       historyCostTotal: $("#historyCostTotal"),
       billingSummary: $("#billingSummary"),
       billingTopups: $("#billingTopups"),
@@ -4681,6 +4811,7 @@
     });
     els.connectAiPrimaryBtn?.addEventListener("click", () => void connectAiPrimaryAction());
     els.connectAiCopyBtn?.addEventListener("click", () => void copyConnectAiLink());
+    els.connectAiSetupBtn?.addEventListener("click", () => void copyConnectAiSetup());
     els.connectAiTechCopyBtn?.addEventListener("click", () => void copyConnectAiLink());
     els.connectAiNewBtn?.addEventListener("click", () => void ensureConnectAiLink({ force: true }));
     els.connectAiRevealBtn?.addEventListener("click", () => {

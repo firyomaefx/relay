@@ -13,6 +13,8 @@ import type {
   ProfileInfo,
   PublishInput,
   PublishResult,
+  MetricsInput,
+  PostMetric,
   OwnComment,
   OwnCommentsInput,
   ThreadsReplyAuth,
@@ -22,6 +24,7 @@ import { mockProfile, mockPublish, mockScopes } from "../mock.js";
 import {
   asArray,
   asObject,
+  authHeaders,
   formBody,
   getString,
   oauthTokensFrom,
@@ -176,6 +179,36 @@ export class YouTubeAdapter implements PlatformAdapter {
       tokenType: refreshed.tokenType ?? tokens.tokenType,
       scope: tokens.scope ?? SCOPES.join(" "),
     };
+  }
+
+  async fetchMetrics(ctx: AdapterContext, input: MetricsInput): Promise<PostMetric[]> {
+    if (!input.tokens) return [];
+    const ids = [...new Set(input.posts.map((post) => post.postId).filter(Boolean))].slice(0, 50);
+    if (ids.length === 0) return [];
+    const url = new URL(VIDEOS_URL);
+    url.searchParams.set("part", "statistics");
+    url.searchParams.set("id", ids.join(","));
+    url.searchParams.set("maxResults", "50");
+    const json = await providerFetch(ctx, "YouTube metrics", url.toString(), {
+      headers: authHeaders(input.tokens.accessToken),
+    });
+    const items = asArray(asObject(json)?.items);
+    const now = ctx.now().toISOString();
+    return items.map((item) => {
+      const entry = asObject(item) ?? {};
+      const stats = asObject(entry.statistics) ?? {};
+      const id = getString(entry, "id") ?? "";
+      const target = input.posts.find((post) => post.postId === id);
+      return {
+        platform: "youtube" as const,
+        postId: id,
+        ...(target?.url ? { url: target.url } : {}),
+        views: Number(stats.viewCount ?? 0) || 0,
+        likes: Number(stats.likeCount ?? 0) || 0,
+        comments: Number(stats.commentCount ?? 0) || 0,
+        fetchedAt: now,
+      };
+    }).filter((metric) => metric.postId);
   }
 
   async publish(ctx: AdapterContext, input: PublishInput): Promise<PublishResult> {

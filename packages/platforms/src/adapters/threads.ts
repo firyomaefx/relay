@@ -16,6 +16,8 @@ import type {
   ProfileInfo,
   PublishInput,
   PublishResult,
+  MetricsInput,
+  PostMetric,
   ThreadsComment,
   ThreadsCommentsInput,
   ThreadsCommentsResult,
@@ -57,8 +59,10 @@ const SCOPES = [
  * first (otherwise the sign-in screen rejects the scope list).
  */
 function requestedScopes(ctx: AdapterContext): string[] {
-  const wantsDelete = /^(1|true|yes)$/i.test(ctx.env?.THREADS_REQUEST_DELETE_SCOPE ?? "");
-  return wantsDelete ? [...SCOPES, "threads_delete"] : [...SCOPES];
+  const scopes: string[] = [...SCOPES];
+  if (/^(1|true|yes)$/i.test(ctx.env?.THREADS_REQUEST_DELETE_SCOPE ?? "")) scopes.push("threads_delete");
+  if (/^(1|true|yes)$/i.test(ctx.env?.THREADS_REQUEST_INSIGHTS_SCOPE ?? "")) scopes.push("threads_manage_insights");
+  return scopes;
 }
 
 const THREADS_POST_FIELDS = "id,text,timestamp,permalink";
@@ -214,8 +218,45 @@ export class ThreadsAdapter implements PlatformAdapter {
       refreshToken: refreshed.accessToken,
       expiresAt: refreshed.expiresAt,
       tokenType: refreshed.tokenType ?? tokens.tokenType,
-      scope: tokens.scope ?? SCOPES.join(","),
+      scope: tokens.scope ?? requestedScopes(ctx).join(","),
     };
+  }
+
+  async fetchMetrics(ctx: AdapterContext, input: MetricsInput): Promise<PostMetric[]> {
+    if (!input.tokens) return [];
+    const posts = input.posts.slice(0, 5);
+    const now = ctx.now().toISOString();
+    const results: PostMetric[] = [];
+    for (const post of posts) {
+      if (!post.postId) continue;
+      try {
+        const url = `${GRAPH_URL}/${encodeURIComponent(post.postId)}/insights?metric=views,likes,replies,reposts,quotes,shares`;
+        const json = await providerFetch(ctx, "Threads insights", url, {
+          headers: authHeaders(input.tokens.accessToken),
+        });
+        const values = new Map<string, number>();
+        for (const item of asArray(asObject(json)?.data)) {
+          const entry = asObject(item) ?? {};
+          const name = getString(entry, "name");
+          const first = asArray(entry.values)[0];
+          const value = Number(asObject(first)?.value ?? 0);
+          if (name) values.set(name, Number.isFinite(value) ? value : 0);
+        }
+        results.push({
+          platform: "threads" as const,
+          postId: post.postId,
+          ...(post.url ? { url: post.url } : {}),
+          views: values.get("views") ?? 0,
+          likes: values.get("likes") ?? 0,
+          comments: values.get("replies") ?? 0,
+          shares: (values.get("reposts") ?? 0) + (values.get("quotes") ?? 0) + (values.get("shares") ?? 0),
+          fetchedAt: now,
+        });
+      } catch (error) {
+        if (results.length === 0) throw error;
+      }
+    }
+    return results;
   }
 
   async publish(ctx: AdapterContext, input: PublishInput): Promise<PublishResult> {

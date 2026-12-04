@@ -8,8 +8,8 @@
   <meta name="description" content="Relay publishing console." />
   <title>Relay</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css?v=20261204connect3" />
-  <script src="/app.js?v=20261204connect3" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261204analytics1" />
+  <script src="/app.js?v=20261204analytics1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -118,12 +118,6 @@
             <div class="mini-copy">
               <span class="mini-label" id="sidebarMode">Simulated</span>
               <span class="mini-sub" id="sidebarScheduler">Scheduler checking…</span>
-            </div>
-          </div>
-          <div class="mini-card credit-card" id="creditCard" hidden>
-            <div class="mini-copy">
-              <span class="mini-label">Credit balance</span>
-              <span class="mini-sub"><strong id="creditBalance">$0.00</strong> <span id="creditFree"></span></span>
             </div>
           </div>
           <button class="text-btn" id="logoutBtn" type="button" hidden>
@@ -268,6 +262,19 @@
               <p class="dash-note">Facebook Pages, Instagram, Threads, TikTok, YouTube, X and LinkedIn.</p>
             </aside>
           </div>
+          <section class="panel dash-card home-performance" id="homePerformance" aria-labelledby="homePerfTitle">
+            <div class="dash-head">
+              <div>
+                <p class="eyebrow">Performance</p>
+                <h2 id="homePerfTitle">How your posts perform.</h2>
+              </div>
+              <button class="ghost-btn small" type="button" id="homePerfRefresh">Refresh</button>
+            </div>
+            <p class="home-perf-sub" id="homePerfSub">Free insights from YouTube, TikTok, Threads and Instagram.</p>
+            <div id="homePerfBody" class="home-perf-body"><p class="list-excerpt">Loading performance…</p></div>
+            <div id="homePerfPlatforms" class="home-perf-platforms"></div>
+            <div id="homePerfTop" class="home-perf-top" hidden></div>
+          </section>
           <section class="panel dash-card" aria-labelledby="sellerTipsTitle">
             <div class="dash-head">
               <div>
@@ -330,11 +337,17 @@
               <div class="connect-action-row">
                 <button class="primary-btn" type="button" id="connectAiPrimaryBtn">Add Relay to Claude</button>
                 <button class="ghost-btn" type="button" id="connectAiCopyBtn">Copy link</button>
+                <button class="ghost-btn" type="button" id="connectAiSetupBtn">Copy setup steps</button>
               </div>
+              <p class="connect-setup-note">Chat apps cannot add a connector automatically. “Copy setup steps” gives you the exact checklist for this AI.</p>
               <div class="connect-test-row">
                 <button class="ghost-btn" type="button" id="connectAiTestBtn">Test connection</button>
                 <p id="connectAiTestResult" role="status" aria-live="polite"></p>
               </div>
+              <details class="connect-tools" id="connectAiTools">
+                <summary>Using Claude Code or Codex?</summary>
+                <div id="connectAiToolsBody"></div>
+              </details>
             </section>
 
             <section class="panel connect-success" id="connectAiStepDone" hidden aria-labelledby="connectAiDoneTitle">
@@ -342,6 +355,7 @@
               <h3 id="connectAiDoneTitle">Claude is connected.</h3>
               <p id="connectAiDoneCopy">Relay is ready. Try one of these in your AI.</p>
               <p class="connect-tools" id="connectAiDoneTools"></p>
+              <p class="connect-test-success" id="connectAiDoneTest" hidden></p>
               <div class="connect-ai-prompt-grid">
                 <button type="button" class="connect-prompt" data-prompt="Show my Relay accounts.">“Show my Relay accounts.”</button>
                 <button type="button" class="connect-prompt" data-prompt="What is scheduled for this week?">“What’s scheduled this week?”</button>
@@ -807,16 +821,14 @@
               </header>
               <div class="history-billing">
                 <div>
-                  <span class="history-billing-label">Credit balance</span>
-                  <strong id="historyCredit">—</strong>
-                  <span class="history-billing-note" id="historyCreditFree"></span>
-                </div>
-                <div>
                   <span class="history-billing-label">List price of shown posts</span>
                   <strong id="historyCostTotal">$0.00</strong>
                 </div>
+                <div class="history-billing-balance-link">
+                  <a class="ghost-btn small" href="#billing" data-goto="billing">View wallet in Billing</a>
+                </div>
               </div>
-              <p class="history-billing-note" id="historyBillingNote">New posts are charged to this balance. Earlier rows show list price only.</p>
+              <p class="history-billing-note" id="historyBillingNote">Earlier rows show list price only. Your one available balance lives in Billing.</p>
               <div class="list" id="historyList"></div>
             </section>
           </div>
@@ -881,6 +893,7 @@
                     </div>
                   </header>
                   <div class="kv-list" id="billingSummary"><p class="list-excerpt">Loading wallet…</p></div>
+                  <p class="list-excerpt" style="margin-top:12px">This is your only balance. Posts are charged here after successful publishing.</p>
                   <div class="session-row" id="billingTopups" hidden></div>
                   <div class="session-row" style="margin-top:16px">
                     <a class="ghost-btn small" href="/pricing">View pricing</a>

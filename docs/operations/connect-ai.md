@@ -11,9 +11,13 @@ The screen is a three-step wizard:
    - Claude: **Add Relay to Claude**
    - ChatGPT / Grok / Manus: **Copy link & open …**
    - Other: **Copy link**
-3. **Test** — one **Test connection** button; success shows a green card, tool count and example prompts.
+3. **Test** — one **Test connection** button; it checks the MCP handshake and runs `relay_accounts`. Success shows a green card, tool count, test-run result and example prompts.
 
 The private link is created automatically in the background. It is not shown above the fold; it lives under **Technical details**, with Copy, Show, Create a new link and the full guide.
+
+**Copy setup steps** copies one block with the URL and the exact Claude/ChatGPT/Claude Code/Codex instructions. It is a checklist, not auto-install: Claude and ChatGPT chat cannot add a connector from a pasted message. Claude web has a prefilled deep link; Claude Code and Codex accept a real one-line command.
+
+The link is a capability URL. Anyone with it can act as the customer, so the UI warns, masks it, and supports rotation. Creating a new link replaces the previous Connect AI link.
 
 The link is a capability URL. Anyone with it can act as the customer, so the UI warns, masks it, and supports rotation. Creating a new link replaces the previous Connect AI link.
 

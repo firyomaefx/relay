@@ -18,6 +18,8 @@ import type {
   ProfileInfo,
   PublishInput,
   PublishResult,
+  MetricsInput,
+  PostMetric,
 } from "@relay/core";
 import { mockProfile, mockPublish, mockScopes } from "../mock.js";
 import {
@@ -45,6 +47,12 @@ const CREATOR_INFO_URL = "https://open.tiktokapis.com/v2/post/publish/creator_in
 const PUBLISH_STATUS_URL = "https://open.tiktokapis.com/v2/post/publish/status/fetch/";
 const JSON_HEADERS = { "Content-Type": "application/json; charset=UTF-8" };
 const SCOPES = ["user.info.basic", "video.publish", "video.upload"] as const;
+
+function requestedScopes(ctx: AdapterContext): string[] {
+  const scopes: string[] = [...SCOPES];
+  if (/^(1|true|yes)$/i.test(ctx.env?.TIKTOK_REQUEST_VIDEO_LIST ?? "")) scopes.push("video.list");
+  return scopes;
+}
 
 /** TikTok wants non-final chunks between 5 MB and 64 MB; one chunk is fine up to 64 MB. */
 const MAX_SINGLE_CHUNK_BYTES = 64 * 1024 * 1024;
@@ -192,7 +200,7 @@ export class TikTokAdapter implements PlatformAdapter {
     const url = new URL(AUTHORIZE_URL);
     url.searchParams.set("client_key", clientId);
     url.searchParams.set("response_type", "code");
-    url.searchParams.set("scope", SCOPES.join(","));
+    url.searchParams.set("scope", requestedScopes(ctx).join(","));
     url.searchParams.set("redirect_uri", req.redirectUri);
     url.searchParams.set("state", req.state);
     url.searchParams.set("code_challenge", pkceChallengeHex(req.codeVerifier));
@@ -228,7 +236,7 @@ export class TikTokAdapter implements PlatformAdapter {
     });
     const tokens = oauthTokensFrom(json, ctx.now());
     const profile = await this.fetchProfile(ctx, tokens);
-    return { profile, tokens, scopes: scopesFrom(json, SCOPES) };
+    return { profile, tokens, scopes: scopesFrom(json, requestedScopes(ctx)) };
   }
 
   async refresh(ctx: AdapterContext, tokens: OAuthTokens): Promise<OAuthTokens> {
@@ -257,6 +265,36 @@ export class TikTokAdapter implements PlatformAdapter {
       tokenType: refreshed.tokenType ?? tokens.tokenType,
       scope: refreshed.scope ?? tokens.scope,
     };
+  }
+
+  async fetchMetrics(ctx: AdapterContext, input: MetricsInput): Promise<PostMetric[]> {
+    if (!input.tokens) return [];
+    const posts = input.posts.slice(0, 20);
+    const ids = [...new Set(posts.map((post) => post.postId).filter(Boolean))];
+    if (ids.length === 0) return [];
+    const url = "https://open.tiktokapis.com/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count";
+    const json = await providerFetch(ctx, "TikTok metrics", url, {
+      method: "POST",
+      headers: { ...authHeaders(input.tokens.accessToken), "Content-Type": "application/json" },
+      body: JSON.stringify({ filters: { video_ids: ids } }),
+    });
+    const videos = asArray(asObject(asObject(json)?.data)?.videos);
+    const now = ctx.now().toISOString();
+    return videos.map((video) => {
+      const entry = asObject(video) ?? {};
+      const id = getString(entry, "id") ?? "";
+      const target = posts.find((post) => post.postId === id);
+      return {
+        platform: "tiktok" as const,
+        postId: id,
+        ...(target?.url ? { url: target.url } : {}),
+        views: Number(entry.view_count ?? 0) || 0,
+        likes: Number(entry.like_count ?? 0) || 0,
+        comments: Number(entry.comment_count ?? 0) || 0,
+        shares: Number(entry.share_count ?? 0) || 0,
+        fetchedAt: now,
+      };
+    }).filter((metric) => metric.postId);
   }
 
   async publish(ctx: AdapterContext, input: PublishInput): Promise<PublishResult> {

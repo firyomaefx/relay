@@ -405,6 +405,53 @@ export interface PublishedPart {
   details?: Record<string, unknown>;
 }
 
+/** One post's latest free-platform performance snapshot. */
+export interface PostMetric {
+  platform: PlatformId;
+  postId: string;
+  url?: string;
+  text?: string;
+  views?: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  reach?: number;
+  fetchedAt: string;
+}
+
+export interface AnalyticsPlatformSummary {
+  platform: PlatformId;
+  label: string;
+  status: "ok" | "needs_reconnect" | "paid_api" | "unavailable" | "error";
+  posts: number;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  message?: string;
+  fetchedAt?: string;
+}
+
+export interface AnalyticsReport {
+  days: number;
+  generatedAt: string;
+  platforms: AnalyticsPlatformSummary[];
+  topPosts: PostMetric[];
+  totals: { views: number; likes: number; comments: number; shares: number; posts: number };
+  stale: boolean;
+}
+
+export interface MetricTarget {
+  postId: string;
+  url?: string;
+}
+
+export interface MetricsInput {
+  account: Account;
+  tokens: OAuthTokens | null;
+  posts: MetricTarget[];
+}
+
 export interface AdapterContext {
   dataDir: string;
   env: NodeJS.ProcessEnv;
@@ -682,6 +729,8 @@ export interface PlatformAdapter {
     text: string,
     input: ThreadsReplyAuth,
   ): Promise<ThreadsReplyResult>;
+  /** Free-platform post performance for this account's own posts. */
+  fetchMetrics?(ctx: AdapterContext, input: MetricsInput): Promise<PostMetric[]>;
   /** X only: create a draft Article and publish it. */
   publishArticle?(ctx: AdapterContext, input: ArticlePublishInput): Promise<PublishResult>;
   /**

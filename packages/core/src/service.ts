@@ -50,6 +50,10 @@ import {
 import type {
   Account,
   AdapterContext,
+  AnalyticsReport,
+  AnalyticsPlatformSummary,
+  PostMetric,
+  MetricTarget,
   ArticleDraft,
   ArticleValidationReport,
   BeginConnectResult,
@@ -1745,6 +1749,140 @@ export class RelayService {
       }
     });
     return canceled;
+  }
+
+  /**
+   * Free-platform performance for the posts Relay published. Reads only the
+   * account owner's own post IDs; never calls X because its API is paid.
+   */
+  async getAnalytics(days = 30, refresh = false): Promise<AnalyticsReport> {
+    await this.store.refresh();
+    const safeDays = Math.max(1, Math.min(90, Math.floor(days)));
+    const since = this.now().getTime() - safeDays * 86_400_000;
+    const now = this.now().toISOString();
+    const db = this.store.read((value) => value);
+    const targets = new Map<PlatformId, MetricTarget[]>();
+    for (const record of db.posts) {
+      for (const result of record.results ?? []) {
+        if (!result.ok || result.mode !== "live") continue;
+        if (new Date(result.publishedAt).getTime() < since) continue;
+        for (const part of result.publishedParts ?? []) {
+          if (!part.postId) continue;
+          const list = targets.get(part.platform) ?? [];
+          if (!list.some((entry) => entry.postId === part.postId)) {
+            list.push({ postId: part.postId, ...(part.url ? { url: part.url } : {}) });
+          }
+          targets.set(part.platform, list);
+        }
+      }
+    }
+
+    const labels: Record<string, string> = {
+      youtube: "YouTube", tiktok: "TikTok", threads: "Threads", instagram: "Instagram", x: "X",
+    };
+    const requiredScopes: Partial<Record<PlatformId, string>> = {
+      threads: "threads_manage_insights",
+      instagram: "instagram_business_manage_insights",
+      tiktok: "video.list",
+    };
+    const reports: AnalyticsPlatformSummary[] = [];
+    const fresh: PostMetric[] = [];
+
+    for (const platform of ["youtube", "tiktok", "threads", "instagram", "x"] as PlatformId[]) {
+      const posts = targets.get(platform) ?? [];
+      const label = labels[platform] ?? platform;
+      if (posts.length === 0) {
+        reports.push({ platform, label, status: "unavailable", posts: 0, views: 0, likes: 0, comments: 0, shares: 0, message: "No published posts in this window." });
+        continue;
+      }
+      if (platform === "x") {
+        reports.push({ platform, label, status: "paid_api", posts: posts.length, views: 0, likes: 0, comments: 0, shares: 0, message: "X analytics needs a paid API plan." });
+        continue;
+      }
+      const adapter = this.getAdapter(platform);
+      if (!adapter.fetchMetrics) {
+        reports.push({ platform, label, status: "unavailable", posts: posts.length, views: 0, likes: 0, comments: 0, shares: 0, message: "This platform does not provide free post metrics here." });
+        continue;
+      }
+      const stored = db.accounts[platform];
+      if (!stored) {
+        reports.push({ platform, label, status: "unavailable", posts: posts.length, views: 0, likes: 0, comments: 0, shares: 0, message: `Reconnect ${label} to read its analytics.` });
+        continue;
+      }
+      const required = requiredScopes[platform];
+      let tokenScope = "";
+      try {
+        tokenScope = stored.secret ? (this.box.decrypt<OAuthTokens>(stored.secret)?.scope ?? "") : "";
+      } catch {
+        tokenScope = "";
+      }
+      const granted = new Set([...(stored.account.scopes ?? []), ...tokenScope.split(/[,\s]+/).filter(Boolean)]);
+      if (required && !granted.has(required)) {
+        reports.push({ platform, label, status: "needs_reconnect", posts: posts.length, views: 0, likes: 0, comments: 0, shares: 0, message: `Reconnect ${label} to grant insights access.` });
+        continue;
+      }
+      const cached = posts.map((post) => db.analytics[`${platform}:${post.postId}`]).filter((entry): entry is PostMetric => Boolean(entry));
+      const newest = cached.reduce((latest, entry) => Math.max(latest, new Date(entry.fetchedAt).getTime()), 0);
+      const cacheIsFresh = !refresh && cached.length === posts.length && Date.now() - newest < 10 * 60_000;
+      let metrics = cached;
+      let failure: string | undefined;
+      if (!cacheIsFresh) {
+        try {
+          metrics = await this.withFreshTokens(platform, (account, tokens) =>
+            adapter.fetchMetrics!(this.adapterContext(), { account, tokens, posts }));
+          if (metrics.length > 0) {
+            await this.store.mutate((data) => {
+              for (const metric of metrics) data.analytics[`${platform}:${metric.postId}`] = metric;
+              const keys = Object.keys(data.analytics);
+              if (keys.length > 500) {
+                const keep = keys
+                  .sort((a, b) => new Date(data.analytics[b]!.fetchedAt).getTime() - new Date(data.analytics[a]!.fetchedAt).getTime())
+                  .slice(0, 500);
+                data.analytics = Object.fromEntries(keep.map((key) => [key, data.analytics[key]!]));
+              }
+            });
+          }
+        } catch (error) {
+          failure = errorMessage(error);
+        }
+      }
+      const rows = metrics.filter((metric) => posts.some((post) => post.postId === metric.postId));
+      if (failure && rows.length === 0) {
+        const reconnect = /scope|reconnect|permission|unauthor/i.test(failure);
+        reports.push({
+          platform, label,
+          status: reconnect ? "needs_reconnect" : "error",
+          posts: posts.length, views: 0, likes: 0, comments: 0, shares: 0,
+          message: reconnect ? `Reconnect ${label} to share insights.` : failure.slice(0, 180),
+        });
+        continue;
+      }
+      const views = rows.reduce((sum, row) => sum + (row.views ?? 0), 0);
+      const likes = rows.reduce((sum, row) => sum + (row.likes ?? 0), 0);
+      const comments = rows.reduce((sum, row) => sum + (row.comments ?? 0), 0);
+      const shares = rows.reduce((sum, row) => sum + (row.shares ?? 0), 0);
+      fresh.push(...rows);
+      reports.push({
+        platform, label, status: "ok", posts: posts.length, views, likes, comments, shares,
+        ...(rows[0]?.fetchedAt ? { fetchedAt: rows[0].fetchedAt } : {}),
+      });
+    }
+
+    const totals = fresh.reduce((acc, row) => ({
+      views: acc.views + (row.views ?? 0),
+      likes: acc.likes + (row.likes ?? 0),
+      comments: acc.comments + (row.comments ?? 0),
+      shares: acc.shares + (row.shares ?? 0),
+      posts: acc.posts + 1,
+    }), { views: 0, likes: 0, comments: 0, shares: 0, posts: 0 });
+    return {
+      days: safeDays,
+      generatedAt: now,
+      platforms: reports,
+      topPosts: fresh.sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, 5),
+      totals,
+      stale: reports.some((report) => report.status === "error"),
+    };
   }
 
   async history(limit = 50): Promise<PostRecord[]> {

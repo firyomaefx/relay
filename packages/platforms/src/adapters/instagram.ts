@@ -18,6 +18,8 @@ import type {
   ProfileInfo,
   PublishInput,
   PublishResult,
+  MetricsInput,
+  PostMetric,
   OwnComment,
   OwnCommentsInput,
   ThreadsReplyAuth,
@@ -49,6 +51,14 @@ const SCOPES = [
   "instagram_business_content_publish",
   "instagram_business_manage_comments",
 ] as const;
+
+function requestedScopes(ctx: AdapterContext): string[] {
+  const scopes: string[] = [...SCOPES];
+  if (/^(1|true|yes)$/i.test(ctx.env?.INSTAGRAM_REQUEST_INSIGHTS_SCOPE ?? "")) {
+    scopes.push("instagram_business_manage_insights");
+  }
+  return scopes;
+}
 const MAX_COMMENT_REPLY = 2200;
 const run = promisify(execFile);
 
@@ -242,7 +252,7 @@ export class InstagramAdapter implements PlatformAdapter {
     url.searchParams.set("client_id", clientId);
     url.searchParams.set("redirect_uri", req.redirectUri);
     url.searchParams.set("response_type", "code");
-    url.searchParams.set("scope", SCOPES.join(","));
+    url.searchParams.set("scope", requestedScopes(ctx).join(","));
     url.searchParams.set("state", req.state);
     return { kind: "redirect", url: url.toString() };
   }
@@ -293,7 +303,7 @@ export class InstagramAdapter implements PlatformAdapter {
         refreshToken: longLived.accessToken,
         expiresAt: longLived.expiresAt,
         tokenType: longLived.tokenType ?? "bearer",
-        scope: SCOPES.join(","),
+        scope: requestedScopes(ctx).join(","),
       };
     } catch {
       // Keep the short-lived token rather than failing the connection; the
@@ -301,12 +311,12 @@ export class InstagramAdapter implements PlatformAdapter {
       tokens = {
         ...shortLived,
         tokenType: shortLived.tokenType ?? "bearer",
-        scope: SCOPES.join(","),
+        scope: requestedScopes(ctx).join(","),
       };
     }
 
     const profile = await this.fetchProfile(ctx, tokens, shortJson);
-    return { profile, tokens, scopes: [...SCOPES] };
+    return { profile, tokens, scopes: requestedScopes(ctx) };
   }
 
   async refresh(ctx: AdapterContext, tokens: OAuthTokens): Promise<OAuthTokens> {
@@ -324,8 +334,46 @@ export class InstagramAdapter implements PlatformAdapter {
       refreshToken: refreshed.accessToken,
       expiresAt: refreshed.expiresAt,
       tokenType: refreshed.tokenType ?? tokens.tokenType,
-      scope: tokens.scope ?? SCOPES.join(","),
+      scope: tokens.scope ?? requestedScopes(ctx).join(","),
     };
+  }
+
+  async fetchMetrics(ctx: AdapterContext, input: MetricsInput): Promise<PostMetric[]> {
+    if (!input.tokens) return [];
+    const posts = input.posts.slice(0, 5);
+    const now = ctx.now().toISOString();
+    const results: PostMetric[] = [];
+    for (const post of posts) {
+      if (!post.postId) continue;
+      try {
+        const url = `${GRAPH_URL}/${encodeURIComponent(post.postId)}/insights?metric=views,reach,likes,comments,saved,shares`;
+        const json = await providerFetch(ctx, "Instagram insights", url, {
+          headers: authHeaders(input.tokens.accessToken),
+        });
+        const values = new Map<string, number>();
+        for (const item of asArray(asObject(json)?.data)) {
+          const entry = asObject(item) ?? {};
+          const name = getString(entry, "name");
+          const first = asArray(entry.values)[0];
+          const value = Number(asObject(first)?.value ?? 0);
+          if (name) values.set(name, Number.isFinite(value) ? value : 0);
+        }
+        results.push({
+          platform: "instagram" as const,
+          postId: post.postId,
+          ...(post.url ? { url: post.url } : {}),
+          views: values.get("views") ?? 0,
+          reach: values.get("reach") ?? 0,
+          likes: values.get("likes") ?? 0,
+          comments: values.get("comments") ?? 0,
+          shares: values.get("shares") ?? 0,
+          fetchedAt: now,
+        });
+      } catch (error) {
+        if (results.length === 0) throw error;
+      }
+    }
+    return results;
   }
 
   async publish(ctx: AdapterContext, input: PublishInput): Promise<PublishResult> {
