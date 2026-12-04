@@ -1223,6 +1223,16 @@ function cloudMcpEndpoint(): string {
   return process.env.RELAY_CLOUD_MCP_URL?.trim() || "https://cloud-mcp.duitpoket.fun/mcp";
 }
 
+function mcpCustomerForSession(
+  session: RequestSession,
+  deps: HandlerDeps,
+): { id: string } | null {
+  if (!deps.cloudAdmin) return null;
+  if (session.kind === "customer") return session.customer;
+  if (session.kind === "operator") return deps.cloudAdmin.store.ensureOwnerCustomer("Owner");
+  return null;
+}
+
 function mcpConnectionStatus(store: { listConnectTokens(customerId?: string): Array<{ id: string; label: string | null; status: string; createdAt: string; lastUsedAt?: string | null }>; getCustomerMcp(customerId: string): { verifiedAt: string | null; dismissedAt: string | null; lastCheckedAt: string | null } | null }, customerId: string) {
   const links = store.listConnectTokens(customerId).filter((token) => token.status === "active" && token.label === "Connect AI tab");
   const state = store.getCustomerMcp(customerId);
@@ -1484,9 +1494,11 @@ async function handleApi(
         credentials,
         scheduler,
         limits: relay.platformLimits(),
-        mcp: session.kind === "customer" && deps.cloudAdmin
-          ? mcpConnectionStatus(deps.cloudAdmin.store, session.customer.id)
-          : null,
+        mcp: (() => {
+          if (!deps.cloudAdmin) return null;
+          const mcpCustomer = mcpCustomerForSession(session, deps);
+          return mcpCustomer ? mcpConnectionStatus(deps.cloudAdmin.store, mcpCustomer.id) : null;
+        })(),
       });
       return;
     }
@@ -1543,12 +1555,16 @@ async function handleApi(
   }
 
 if (resource === "mcp" && segments[2] === "connection") {
-  if (session.kind !== "customer" || !deps.cloudAdmin) {
-    throw new RelayError("Connect AI is available to Relay Cloud customers.", "mcp_cloud_customer_only", undefined, 403);
+  if (!deps.cloudAdmin) {
+    throw new RelayError("Connect AI is available to Relay Cloud accounts.", "mcp_cloud_unavailable", undefined, 503);
+  }
+  const mcpCustomer = mcpCustomerForSession(session, deps);
+  if (!mcpCustomer) {
+    throw new RelayError("Connect AI is available to signed-in Relay accounts.", "mcp_account_only", undefined, 403);
   }
   const store = deps.cloudAdmin.store;
   if (method === "GET") {
-    sendJson(res, 200, mcpConnectionStatus(store, session.customer.id));
+    sendJson(res, 200, mcpConnectionStatus(store, mcpCustomer.id));
     return;
   }
   if (method === "POST" && segments.length === 4 && segments[3] === "verify") {
@@ -1561,7 +1577,7 @@ if (resource === "mcp" && segments[2] === "connection") {
     } catch {
       throw new RelayError("That connection link is no longer valid. Create a new one.", "mcp_token_invalid", undefined, 401);
     }
-    if (identity.customer.id !== session.customer.id) {
+    if (identity.customer.id !== mcpCustomer.id) {
       throw new RelayError("That connection link belongs to another account.", "mcp_token_wrong_customer", undefined, 403);
     }
     const endpoint = cloudMcpEndpoint();
@@ -1569,10 +1585,10 @@ if (resource === "mcp" && segments[2] === "connection") {
     url.searchParams.set("token", rawToken);
     try {
       const result = await verifyMcp(url.toString(), rawToken);
-      store.markCustomerMcpVerified(session.customer.id);
+      store.markCustomerMcpVerified(mcpCustomer.id);
       sendJson(res, 200, { ok: true, toolCount: result.toolCount, protocolVersion: result.protocolVersion });
     } catch (error) {
-      store.touchCustomerMcpChecked(session.customer.id);
+      store.touchCustomerMcpChecked(mcpCustomer.id);
       sendJson(res, 200, {
         ok: false,
         error: errorMessage(error).slice(0, 300),
@@ -1581,17 +1597,17 @@ if (resource === "mcp" && segments[2] === "connection") {
     return;
   }
   if (method === "POST" && segments.length === 4 && segments[3] === "dismiss") {
-    store.markCustomerMcpDismissed(session.customer.id);
+    store.markCustomerMcpDismissed(mcpCustomer.id);
     sendJson(res, 200, { ok: true });
     return;
   }
   if (method === "POST" && segments.length === 3) {
-    for (const token of store.listConnectTokens(session.customer.id)) {
+    for (const token of store.listConnectTokens(mcpCustomer.id)) {
       if (token.status === "active" && token.label === "Connect AI tab") {
         store.revokeConnectToken(token.id);
       }
     }
-    const created = store.createConnectToken(session.customer.id, "Connect AI tab");
+    const created = store.createConnectToken(mcpCustomer.id, "Connect AI tab");
     const mcpBase = cloudMcpEndpoint().replace(/\/+$/, "").replace(/\/mcp$/, "");
     const url = `${mcpBase}/mcp?token=${encodeURIComponent(created.token)}`;
     const publicBase = (process.env.RELAY_PUBLIC_URL?.trim() || "https://relay.duitpoket.fun").replace(/\/+$/, "");

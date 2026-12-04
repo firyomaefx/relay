@@ -2433,6 +2433,11 @@
 
   async function ensureConnectAiLink({ force = false } = {}) {
     if (state.mcpChecking) return;
+    if (!state.mcp) {
+      state.mcpError = "Connect AI is available to Relay Cloud accounts.";
+      renderConnectAi();
+      return;
+    }
     if (!force && (state.mcpLink || state.mcp?.verifiedAt)) return;
     state.mcpChecking = true;
     state.mcpError = "";
@@ -3540,7 +3545,6 @@
       name = "queue";
     }
     if (!SCREENS.includes(name)) name = "home";
-    if (name === "connect-ai" && state.role !== "customer") name = "home";
     state.screen = name;
     for (const screen of els.screens) {
       const active = screen.dataset.screen === name;
