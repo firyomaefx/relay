@@ -3425,7 +3425,8 @@
   function syncConnectBanner() {
     if (!els.inAppBanner) return;
     const inApp = detectInAppBrowser();
-    const dismissed = sessionStorage.getItem("relayInAppDismissed") === "1";
+    let dismissed = false;
+    try { dismissed = sessionStorage.getItem("relayInAppDismissed") === "1"; } catch { /* storage can be blocked in webviews */ }
     els.inAppBanner.hidden = !inApp || dismissed;
     if (inApp && els.inAppBannerText) {
       els.inAppBannerText.textContent = `This ${inApp} in-app browser can block social sign-in. Copy this link and open it in Safari or Chrome.`;
@@ -4262,7 +4263,7 @@
       }
     });
     els.inAppDismissBtn?.addEventListener("click", () => {
-      sessionStorage.setItem("relayInAppDismissed", "1");
+      try { sessionStorage.setItem("relayInAppDismissed", "1"); } catch { /* ignore */ }
       if (els.inAppBanner) els.inAppBanner.hidden = true;
     });
     els.connectHelpToggle?.addEventListener("click", () => {
@@ -4388,6 +4389,7 @@
     if (pollTimer) window.clearInterval(pollTimer);
   });
 })();
+
 
 
 
