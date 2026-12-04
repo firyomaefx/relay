@@ -1,287 +1,200 @@
-# Relay
+# One post. Six platforms. Zero tab-juggling.
 
-**One publishing layer for every social channel — built for humans and AI agents.**
+**Relay is the publishing control plane for sellers and small teams — a browser console plus an MCP server that lets Claude, ChatGPT, Codex or Cursor work the same queue.**
 
-Relay is a self-hosted social publishing control plane. It gives creators and teams one place to compose, schedule, publish, comment, reply and delete across **X, Threads, TikTok, YouTube, Instagram and LinkedIn** — through a browser console or any MCP-capable AI agent such as Claude, Cursor, Grok or DeepSeek Harness.
+Write once, review once, and show up on **X, Threads, TikTok, YouTube, Instagram and LinkedIn**. Do it yourself in the console, or hand the scheduling to an AI agent. Either way, you approve what goes out.
 
-**Live:** <https://relay.duitpoket.fun> · **MCP:** `https://mcp.duitpoket.fun/mcp` · **6 platforms** · **19 agent tools**
+<p align="center">
+  <a href="https://relay.duitpoket.fun"><img alt="Live" src="https://img.shields.io/badge/live-relay.duitpoket.fun-1e6b4f?style=flat-square"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1e6b4f?style=flat-square"></a>
+  <a href="package.json"><img alt="Node 22.18+" src="https://img.shields.io/badge/node-%3E%3D22.18-1e6b4f?style=flat-square"></a>
+  <a href="https://cloud-mcp.duitpoket.fun/mcp"><img alt="MCP" src="https://img.shields.io/badge/MCP-HTTP%20%2B%20stdio-1e6b4f?style=flat-square"></a>
+</p>
 
-![Relay flow: install, connect accounts, compose with a human or agent, validate and publish through Relay, then reach five networks](docs/assets/relay-flow.png)
+<p align="center">
+  <a href="https://relay.duitpoket.fun"><strong>Open Relay Cloud</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#run-locally"><strong>Run it locally</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#connect-an-ai"><strong>Connect an AI</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#documentation-map"><strong>Documentation</strong></a>
+</p>
+
+> **Controlled rollout:** Relay Cloud is live for approved accounts. New registrations are reviewed manually.
+>
+> **Bring the content. Relay handles the logistics.**
+> Compose in the browser, or let an AI agent work the same queue. Nothing publishes without your instruction.
 
 ---
 
-## What Relay is
+## Why Relay
 
-Relay is the **execution layer** between a content workflow and the social platforms.
-
-| Piece | What it does |
+| Promise | What it means |
 |---|---|
-| **Console** | Compose, preview, schedule, queue, history, accounts and billing |
-| **MCP server** | The same publish/schedule/comment tools for Claude, Cursor, Grok and other agents |
-| **Relay core** | Validation, media rules, encrypted credentials, scheduler, queue lock and retries |
-| **Adapters** | X, Threads, TikTok, YouTube, Instagram and LinkedIn API integrations |
+| **One queue, six channels** | Stop rebuilding the same post in six upload screens. Write once, adapt per platform, schedule, and keep one history. |
+| **Human or agent, same control plane** | The console and the MCP server share accounts, validation, queue and history. Use whichever is faster. |
+| **Pay for what publishes** | Billing is per successful platform-part. Failed posts are not charged. No monthly seat fee. |
+| **Performance where you publish** | Home shows free views, likes and comments for recent posts — without adding another analytics tab. |
 
-It is not an analytics dashboard, inbox or social CRM. It does one job: get content published reliably and let humans and agents operate the same control plane.
+**Relay is not** an auto-poster, a content generator, a social CRM or a unified inbox. It is the execution layer between your content and the platforms.
 
 ---
 
-## Production status
+## How it works
 
-Relay is **ready for a controlled production deployment**, not yet a fully self-service SaaS.
+```mermaid
+flowchart LR
+    U["You"] --> C["Relay Console"]
+    A["Claude / ChatGPT / Codex / Cursor"] --> M["Relay MCP"]
+    C --> Q["Queue + scheduler"]
+    M --> Q
+    Q --> P["X · Threads · TikTok · YouTube · Instagram · LinkedIn"]
+    Q --> H["History + performance"]
+```
 
-| Area | Status |
-|---|---|
-| Console, queue, history, accounts, billing screen | ✅ Live |
-| Six platform adapters | ✅ Live, subject to each platform's app approval and quotas |
-| MCP over stdio and authenticated HTTP | ✅ Live |
-| Per-part billing and $0.50 starter credit | ✅ Implemented |
-| Unit, integration and end-to-end tests | ✅ **169 passing** |
-| Health checks, readiness script and link audit | ✅ Passing |
-| Backups, uptime alerting and process supervision | ✅ Configured |
-| Live card checkout | ⛔ Not configured — manual/operator top-ups only |
-| Self-service signup and customer portal | ⛔ Not implemented |
-| Transactional email | ⛔ Not configured |
-| Full real-account E2E across every platform | ⚠️ Depends on platform approval, credentials and content |
+1. **Connect** each platform once with OAuth.
+2. **Compose** once; Relay validates media, length and platform rules.
+3. **Review** the per-platform preview and price.
+4. **Publish now or schedule.** Relay quotes, reserves, settles and records the result.
 
-**Honest summary:** the software and deployment are production-ready for a controlled/self-hosted rollout. The commercial SaaS layer — live payments, self-service onboarding, email and billing automation — is the remaining gap.
+The console and MCP server do not have separate queues. They are two doors into the same Relay core.
 
 ---
 
 ## Quick start
 
-### Requirements
+### Use Relay Cloud
 
-- **Node.js 24** recommended. Minimum supported by the repo is **22.18**; Node 24 is what production runs.
-- npm 10+
-- Platform developer apps and OAuth credentials for any network you want to publish to live.
+1. Open **<https://relay.duitpoket.fun/register>**.
+2. Create an account, then verify your email.
+3. The operator reviews new registrations. Once approved, you receive a sign-in email.
+4. Open **Connect AI** to connect Claude, ChatGPT, Grok or Manus — or go straight to **Compose**.
 
-### 1. Install
+> [!NOTE]
+> Registration is reviewed manually. The approval notification now includes a signed email link, so the operator can approve without opening the admin console.
+
+### Run locally
 
 ```bash
 git clone https://github.com/firyomaefx/relay.git
 cd relay
-npm install
+npm ci
 npm run build
-```
-
-### 2. Run the tests
-
-```bash
-npm test
-```
-
-Expected: **169 tests passing**.
-
-### 3. Start the console
-
-```bash
 npm start
 ```
 
-Or on Windows, double-click **[start-relay.cmd](start-relay.cmd)**.
+Open **<http://127.0.0.1:4317>**.
 
-Open <http://127.0.0.1:4317>.
+Requirements:
 
-Every platform runs in **simulated mode** until credentials are added. You can compose, preview, queue and publish end-to-end without touching a real account.
+- **Node.js 24** recommended; minimum **22.18**
+- npm 10+
+- Platform developer apps and OAuth credentials only when you want live publishing
 
-### 4. Configure credentials
+> [!TIP]
+> Relay starts in **simulated mode**. You can compose, preview, queue and publish end-to-end without touching a real social account. Add credentials when you are ready to go live.
 
-Copy the reference file:
+Copy `.env.example` to `.env` only when you need to configure something:
 
 ```bash
 cp .env.example .env
 ```
 
-Edit the values you need. Relay loads the repo-root `.env` automatically; explicitly exported environment variables always win.
+Relay loads the repo-root `.env` automatically. In production, use your service manager's environment file instead.
 
-For production, use your service manager's environment file rather than a repo `.env`.
+---
 
-Common variables:
+## Platform support
 
-| Variable | Purpose |
+| Platform | Publish | Free performance | What it needs |
+|---|:---:|---|---|
+| **X** | ✅ | — | Developer app + OAuth. X analytics needs a paid API. |
+| **Threads** | ✅ | Views, likes, replies, reposts, quotes, shares | `threads_manage_insights` + reconnect for analytics |
+| **TikTok** | ✅ | Views, likes, comments, shares | `video.list` + app approval for analytics |
+| **YouTube** | ✅ | Views, likes, comments | YouTube Data API quota |
+| **Instagram** | ✅ | Views, reach, likes, comments | Professional account + insights scope |
+| **LinkedIn** | ✅ | — | LinkedIn app approval and Share on LinkedIn |
+| **Facebook Pages** | Pending Meta review | — | Built and waiting on Meta approval |
+
+Each network has its own developer app, scopes, redirect URI and quota. Relay talks to official APIs only — no scraping and no browser automation.
+
+Start here:
+
+- [Connect real accounts](docs/CONNECT-ACCOUNTS.md)
+- [Go live: developer apps and credentials](docs/GOING-LIVE.md)
+- [Free analytics setup](docs/operations/analytics.md)
+
+---
+
+## Connect an AI
+
+Relay exposes the same publishing tools through the **Model Context Protocol**.
+
+**Hosted MCP endpoint:** `https://cloud-mcp.duitpoket.fun/mcp`
+
+The **Connect AI** screen in Relay creates a private link and shows the exact setup steps for the AI you choose. Your link carries the credential; treat it like a password.
+
+| AI | Fastest path |
 |---|---|
-| `RELAY_DATA_DIR` | Data directory; defaults to `./.data` |
-| `RELAY_HOST` / `RELAY_PORT` | Console bind address; defaults `127.0.0.1:4317` |
-| `RELAY_CONSOLE_PASSWORD` | Required when the console is exposed beyond localhost |
-| `RELAY_PUBLIC_MEDIA_BASE_URL` | Public URL for uploaded media (required for Threads/TikTok media) |
-| `RELAY_MOCK=1` | Force simulated mode; no real API calls |
-| `X_CLIENT_ID` / `X_CLIENT_SECRET` | X OAuth app |
-| `THREADS_CLIENT_ID` / `THREADS_CLIENT_SECRET` | Threads app |
-| `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | TikTok content posting app |
-| `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` | Google/YouTube OAuth |
-| `INSTAGRAM_CLIENT_ID` / `INSTAGRAM_CLIENT_SECRET` | Meta/Instagram app |
-| `FACEBOOK_CLIENT_ID` / `FACEBOOK_CLIENT_SECRET` | Facebook Login for Business Page app; falls back to the Instagram app keys when empty |
-| `RELAY_ENABLE_FACEBOOK=1` | Registers Facebook Pages. Keep it off until Meta review is complete and a real Page has been tested |
-| `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` | LinkedIn app with Sign In + Share on LinkedIn |
-| `RELAY_WAITLIST_WEBHOOK_URL` | Optional HTTPS endpoint notified on each new waitlist signup (no PII in the payload) |
-| `RELAY_WAITLIST_WEBHOOK_KEY` | Shared secret sent on the header named by `RELAY_WAITLIST_WEBHOOK_KEY_HEADER` |
-| `RELAY_WAITLIST_WEBHOOK_KEY_HEADER` | Header for the key; use `Authorization` to send `Bearer <key>`, otherwise the raw key |
+| **Claude web / desktop / phone** | Connect AI → Claude → **Add Relay to Claude** (prefilled connector) |
+| **Claude Code** | `claude mcp add --transport http relay-cloud "<YOUR_CONNECT_LINK>"` |
+| **Codex** | `codex mcp add relay-cloud --url "<YOUR_CONNECT_LINK>"` |
+| **ChatGPT** | Developer mode → add custom MCP server → enable Relay per chat with **+ → Connectors** |
+| **Grok / Manus / other MCP clients** | Use the private remote MCP link from Connect AI |
 
-See [.env.example](.env.example) for the full list and comments. Facebook Pages needs
-`pages_show_list`, `pages_read_engagement` and `pages_manage_posts`, and publishes as a
-Page, not a personal profile. Relay keeps its own scheduler and never uses Facebook's
-scheduled publish time.
+> [!IMPORTANT]
+> Claude and ChatGPT **cannot add an MCP connector from a pasted chat message**. The setup block in Connect AI is a checklist for you, not an instruction the chat can execute. Claude web has a prefilled connector dialog; CLI tools have real commands; ChatGPT needs its own settings screen.
+
+Provider-specific setup, test-run details and troubleshooting:
+
+- [Connect AI guide](docs/operations/connect-ai.md)
 
 ---
 
-## Connect accounts
+## Free post performance
 
-1. Open the console and sign in.
-2. Go to **Accounts**.
-3. Choose a platform and click **Connect**.
-4. Complete OAuth in the browser.
-5. Return to Relay and confirm the account shows **Live**.
+Home includes a **Performance** card for recent posts:
 
-Threads and Instagram need valid redirect URIs in the Meta app. TikTok public posting depends on TikTok app audit. YouTube uploads are bounded by the daily API quota.
+- views, likes, comments and shares
+- per-platform totals
+- top post and last-updated time
+- **Refresh** and explicit reconnect states
 
-Detailed guides:
+It uses free official APIs for YouTube, Threads, TikTok and Instagram. Metrics are cached, may lag 24–48 hours on Meta, and missing permission is shown as **Reconnect** — never as zero views.
 
-- [Connect accounts](docs/CONNECT-ACCOUNTS.md)
-- [Going live](docs/GOING-LIVE.md)
-- [Claude/MCP setup](docs/CLAUDE.md)
+**X is excluded** because X API reads are paid. Relay does not buy or call them in this free phase.
+
+See [analytics operations](docs/operations/analytics.md) for scope flags and platform requirements.
 
 ---
 
-## Use the console
+## Billing, simply
 
-| Screen | What you do there |
+One billable unit is **one post part on one platform**.
+
+- text from **$0.02** per part
+- video from **$0.04** per part
+- **$0.50** starter credit
+- failed posts are not charged
+- one wallet, shown only in **Billing**
+
+Relay quotes before publishing, reserves the paid portion, and settles only what succeeds. The full model is in [billing-model.md](docs/product/billing-model.md).
+
+---
+
+## Documentation map
+
+| I want to… | Read |
 |---|---|
-| **Compose** | Pick platforms, write text, attach media, add thread parts, validate, preview and publish or schedule |
-| **Queue** | Inspect scheduled and recurring jobs, cancel pending jobs |
-| **History** | See every published/scheduled record and per-platform result |
-| **Accounts** | Connect, disconnect and check live/simulated status |
-| **Billing** | Available credit, starter credit, payment history and top-up guidance |
-| **Settings** | Credentials, MCP connection details and console configuration |
-
-The console and MCP server share one encrypted data directory. Publishing from Claude or Cursor appears in the same history as a post written in the browser.
-
----
-
-## Use Relay from an AI agent
-
-### Hosted HTTP MCP
-
-```json
-{
-  "mcpServers": {
-    "relay": {
-      "type": "http",
-      "url": "https://mcp.duitpoket.fun/mcp",
-      "headers": {
-        "Authorization": "Bearer <RELAY_MCP_TOKEN>"
-      }
-    }
-  }
-}
-```
-
-### Local stdio MCP
-
-```json
-{
-  "mcpServers": {
-    "relay": {
-      "command": "node",
-      "args": [
-        "C:/path/to/relay/apps/mcp/dist/index.js"
-      ],
-      "env": {
-        "RELAY_DATA_DIR": "C:/path/to/relay/.data",
-        "RELAY_CONSOLE_URL": "http://127.0.0.1:4317"
-      }
-    }
-  }
-}
-```
-
-Start the HTTP MCP server locally:
-
-```bash
-npm run mcp:http
-```
-
-Default HTTP port: `4320`.
-
-### Tool groups
-
-| Group | Tools |
-|---|---|
-| **Accounts** | `relay_accounts`, `relay_connect`, `relay_disconnect`, `relay_console`, `relay_limits` |
-| **Publishing** | `relay_post`, `relay_validate`, `relay_preview`, `relay_article`, `relay_article_validate` |
-| **Queue and history** | `relay_queue`, `relay_cancel`, `relay_history`, `relay_delete` |
-| **Conversation** | `relay_threads_comments`, `relay_threads_reply`, `relay_threads_autoreply`, `relay_comments_new`, `relay_reply` |
-
----
-
-## Billing model
-
-Relay prices **one post part on one platform** as one billable unit.
-
-| Draft | Billable units | Price |
-|---|---:|---:|
-| Text post on X | 1 | $0.02 |
-| Text post on X + Threads | 2 | $0.04 |
-| 3-part thread on X + Threads | 6 | $0.12 |
-| Video post on all five networks | 5 | $0.20 |
-
-- **Text:** $0.02 per part, per platform
-- **Video:** $0.04 per part, per platform
-- **Starter credit:** **$0.50**, spent at the real unit price
-- **X:** excluded from free starter credit
-- **Failed posts:** not charged
-- **Published parts:** quoted before publishing, reserved, then settled per successful platform
-
-`relay_validate` returns the quote and per-part cost estimate before you publish.
-
-Billing is implemented in the **cloud MCP** mode. Self-hosted owner mode is not charged. See [billing model](docs/product/billing-model.md).
-
-### Live payments
-
-Production currently has **no live payment provider configured**. The Billing screen truthfully states that live card checkout is not configured and directs top-ups through the operator. Adding a live provider is a separate integration step.
-
-### Cloud accounts
-
-- **One account per platform** is included for every workspace.
-- Top-ups buy publishing credit only; they do not add account slots.
-- **Multi-account is coming soon** and is not sold or exposed in the console yet.
-- `relay_cloud_accounts` reports the single slot; a second account is rejected.
-- `relay_post` accepts `account_ids` for future compatibility, but the current release has one account per platform.
-- Auto-reply currently runs on the primary Threads account only.
-- Temporary grant registration: **`/register`** collects email and password, verifies email, then waits for manual approval. See [temporary registration](docs/operations/temporary-registration.md).
-
-### Automatic Threads replies
-
-Cloud auto-reply is gated:
-
-- **$10 minimum lifetime paid top-up** — free starter credit does not count
-- **Your own DeepSeek API key** — stored encrypted per tenant and never returned
-- **A connected Threads account** with `threads_read_replies` + `threads_manage_replies`
-- **30-minute window** after a Threads post; spam and hostile comments are skipped
-
-Use the cloud-only `relay_cloud_autoreply` tool with `status`, `set_key`, `clear_key`, `enable` or `disable`. Explicit `relay_reply` / `relay_threads_reply` calls remain available without the unlock.
-
----
-
-## Operations
-
-| Concern | How Relay handles it |
-|---|---|
-| **Scheduler** | One process owns the lock, so scheduled jobs fire once |
-| **Health** | `/api/health` on the console and `/health` on Cloud MCP |
-| **Data** | Local data directory with encrypted credentials |
-| **Backups** | `tools/relay-backup.sh` uploads encrypted snapshots to GCS with lifecycle retention |
-| **Monitoring** | Uptime policy and email alert channel in `tools/monitoring/` |
-| **Readiness** | `node tools/production-readiness.mjs` |
-| **Cloud sleep mode** | [system-ready checklist](docs/operations/system-ready-checklist.md) · `npm run verify:system-ready` · [operator handoff](docs/operations/operator-handoff.md) · `npm run test:sleep-mode` |
-| **Links** | `node tools/audit-live-links.mjs` |
-| **Deploy** | [deploy/DEPLOY.md](deploy/DEPLOY.md) and [docs/ALWAYS-ON.md](docs/ALWAYS-ON.md) |
-
-Production reference deployment:
-
-- GCP VM in Singapore
-- Cloudflare named tunnel for `relay`, `mcp` and `cloud-mcp` hostnames
-- systemd services for console and cloud MCP
-- SQLite ledger and encrypted platform credentials
+| Connect X, Threads, TikTok, YouTube, Instagram or LinkedIn | [CONNECT-ACCOUNTS.md](docs/CONNECT-ACCOUNTS.md) |
+| Create developer apps and go live | [GOING-LIVE.md](docs/GOING-LIVE.md) |
+| Connect an AI assistant | [connect-ai.md](docs/operations/connect-ai.md) |
+| Understand approval and registration | [temporary-registration.md](docs/operations/temporary-registration.md) |
+| Set up free analytics | [analytics.md](docs/operations/analytics.md) |
+| Deploy to production | [DEPLOY.md](deploy/DEPLOY.md) · [ALWAYS-ON.md](docs/ALWAYS-ON.md) |
+| Operate the cloud | [operator-handoff.md](docs/operations/operator-handoff.md) |
+| Check production readiness | [production-readiness.md](docs/operations/production-readiness.md) |
 
 ---
 
@@ -290,32 +203,28 @@ Production reference deployment:
 | Path | Purpose |
 |---|---|
 | `apps/web` | Browser console, OAuth callbacks, scheduler host |
-| `apps/mcp` | MCP server (stdio + authenticated HTTP) and cloud finance hooks |
+| `apps/mcp` | MCP server (stdio + authenticated HTTP), cloud entry |
 | `packages/core` | Service, validation, encrypted store, scheduler, previews |
 | `packages/platforms` | X, Threads, TikTok, YouTube, Instagram and LinkedIn adapters |
 | `packages/cloud` | Cloud store, pricing, ledger, tenants and rate limits |
-| `deploy` | systemd units, deploy script and Cloudflare example |
+| `packages/connector` | MCP connector artifacts and client matrix |
+| `deploy` | systemd units, deploy scripts and Cloudflare example |
 | `docs` | Product, billing, operations and connection guides |
-| `tests` | Unit and end-to-end tests |
+| `tests` | Unit, adapter and end-to-end tests |
+
+**Stack:** Node.js · TypeScript · SQLite · MCP over stdio and HTTP · official platform APIs · Cloudflare + GCP reference deployment.
 
 ---
 
 ## Testing
 
 ```bash
-npm test
+npm test                  # unit, adapter and end-to-end tests
+npm run test:sleep-mode   # cloud sleep-mode regression suite
+npm run verify:system-ready
 ```
 
-Covers unit, adapter and end-to-end flows, including:
-
-- per-part quoting and settlement
-- free-credit exhaustion and X exclusion
-- scheduling and queue locking
-- platform adapters and validation
-- cloud admin, billing and payment webhooks
-- console auth and API routes
-
-Production verification:
+CI runs the build and full test suite on push and pull request. For production checks:
 
 ```bash
 node tools/production-readiness.mjs
@@ -326,44 +235,32 @@ node tools/audit-live-links.mjs
 
 ## Security
 
-- Credentials encrypted at rest with AES-256-GCM.
-- Console binds to localhost by default; set `RELAY_CONSOLE_PASSWORD` before exposing it.
+- Platform credentials are encrypted at rest with **AES-256-GCM**.
+- The console binds to localhost by default; set `RELAY_CONSOLE_PASSWORD` before exposing it.
 - MCP HTTP requests require a bearer token or OAuth.
-- No telemetry and no third-party analytics.
+- Connect AI links are capability URLs. Anyone with one can act as that customer; rotate it when needed.
+- The Relay console does not send product telemetry. The public marketing site and hosting provider may collect request and analytics data.
 - Never commit `.env`, credentials, tokens or the data directory.
 - The scheduler lock prevents duplicate scheduled posts.
 
 ---
 
-## Current limitations
+## Honest limitations
 
-- TikTok public posting depends on TikTok app audit.
-- YouTube uploads are bounded by the platform's daily API quota.
-- Threads and Instagram reconnects require valid Meta redirect URIs.
-- LinkedIn live posting requires LinkedIn app approval and the Share on LinkedIn permission; without credentials it runs in simulated mode.
-- LinkedIn company pages are not implemented yet.
-- Live card checkout, self-service signup, customer portal and transactional email are not implemented.
-- Analytics and a unified inbox are intentionally out of scope.
-- Relay is currently single-tenant per deployment; multi-tenant cloud mode exists but onboarding is operator-driven.
+- **AI chat cannot install a connector for you.** Claude/ChatGPT need their own connector settings; Relay gives you the correct link and steps.
+- **X analytics is paid.** Relay's free performance card intentionally excludes X.
+- **Threads, TikTok and Instagram insights** need extra scopes, app approval and a reconnect on some accounts.
+- **Platform posting depends on app approval and quotas.** TikTok audit, Meta review, YouTube quota and LinkedIn permissions all apply.
+- **Facebook Pages is waiting on Meta review.**
+- **Multi-account is not generally available yet.** The current release exposes one account per platform.
+- **Full live end-to-end** depends on real credentials, approved apps and content.
 
 ---
 
-## License and source
+## License
 
-Source: <https://github.com/firyomaefx/relay>
+MIT — see [LICENSE](LICENSE).
 
-See [LICENSE](LICENSE).
-
-**Live product:** <https://relay.duitpoket.fun>
-**MCP endpoint:** `https://mcp.duitpoket.fun/mcp`
-
-
-
-
-
-
-
-
-
-
-
+**Live:** <https://relay.duitpoket.fun><br>
+**MCP:** `https://cloud-mcp.duitpoket.fun/mcp`<br>
+**Source:** <https://github.com/firyomaefx/relay>
