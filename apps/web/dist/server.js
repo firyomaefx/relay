@@ -13,8 +13,10 @@ import { errorMessage, isPlatformId, RelayError, DEFAULT_EMAIL_AUDIENCE_LIMITS, 
 import { createRelay } from "@relay/platforms";
 import { PriceTable, TenantManager, assertAccountCanConnect, authenticateApiKey, defaultPricePath, effectiveFreeLimit, issueCustomerInvite, } from "@relay/cloud";
 import { CLIENT_MATRIX, generateArtifact, probeMcpTool, verifyMcp } from "@relay/connector";
-import { openCloudAdmin, handleCloudAdmin } from "./cloud-admin.js";
+import { approveRegistration, openCloudAdmin, handleCloudAdmin, rejectRegistration } from "./cloud-admin.js";
 import { createConnectSession, lookupConnectSession, verifyConnectSession } from "./connect-session.js";
+import { notifyPendingRegistrationApprovals, notifyRegistrationApproval } from "./registration-notify.js";
+import { verifyRegistrationApprovalToken } from "./registration-approval-token.js";
 import { r2MediaConfig, uploadR2Media } from "./r2.js";
 import { createCheckoutSession, loadStripeConfig, stripeReady, topupPlan, TOPUP_PLANS, verifyStripeSignature } from "./billing.js";
 import { centsToMilliUSD, createPolarCheckout, loadPolarConfig, verifyPolarWebhook } from "./polar.js";
@@ -631,7 +633,68 @@ async function handleRequest(req, res, deps) {
             const verified = deps.cloudAdmin.store.verifyPendingRegistration(hashInviteToken(token));
             if (!verified)
                 throw new RelayError("This verification link is invalid or expired.", "registration_token_invalid", undefined, 400);
-            sendJson(res, 200, { ok: true, status: verified.status, message: "Email verified. Your registration is waiting for approval." });
+            void notifyRegistrationApproval(deps.cloudAdmin.store, deps.cloudAdmin.email, verified.entry, process.env, (message) => deps.logger(message))
+                .catch((error) => deps.logger(`registration notification: ${errorMessage(error)}`));
+            sendJson(res, 200, { ok: true, status: verified.entry.status, message: "Email verified. Your registration is waiting for approval." });
+            return;
+        }
+        if (segments.length === 4 && segments[1] === "register" && segments[2] === "approval" && segments[3] === "lookup" && method === "POST") {
+            if (!deps.cloudAdmin)
+                throw new RelayError("Registration is not available.", "registration_unavailable", undefined, 503);
+            checkRegistrationRate(req);
+            const body = asRecord(await readJsonBody(req, 16 * 1024));
+            const claims = verifyRegistrationApprovalToken(String(body.token ?? "").trim());
+            if (!claims)
+                throw new RelayError("This approval link is invalid or expired.", "registration_approval_invalid", undefined, 400);
+            const entry = deps.cloudAdmin.store.getPendingRegistration(claims.registrationId);
+            if (!entry)
+                throw new RelayError("This registration no longer exists.", "registration_not_found", undefined, 404);
+            sendJson(res, 200, {
+                ok: true,
+                registrationId: entry.id,
+                name: entry.name,
+                email: entry.email,
+                status: entry.status,
+                createdAt: entry.createdAt,
+                expiresAt: new Date(claims.expiresAt * 1000).toISOString(),
+            });
+            return;
+        }
+        if (segments.length === 3 && segments[1] === "register" && segments[2] === "approval" && method === "POST") {
+            if (!deps.cloudAdmin)
+                throw new RelayError("Registration is not available.", "registration_unavailable", undefined, 503);
+            checkRegistrationRate(req);
+            const body = asRecord(await readJsonBody(req, 16 * 1024));
+            const claims = verifyRegistrationApprovalToken(String(body.token ?? "").trim());
+            if (!claims)
+                throw new RelayError("This approval link is invalid or expired.", "registration_approval_invalid", undefined, 400);
+            const entry = deps.cloudAdmin.store.getPendingRegistration(claims.registrationId);
+            if (!entry)
+                throw new RelayError("This registration no longer exists.", "registration_not_found", undefined, 404);
+            if (entry.status === "approved")
+                throw new RelayError("This registration is already approved.", "registration_already_approved", undefined, 409);
+            if (entry.status === "rejected")
+                throw new RelayError("This registration was already rejected.", "registration_already_rejected", undefined, 409);
+            if (entry.status !== "pending_approval")
+                throw new RelayError("The user must verify their email before approval.", "registration_unverified", undefined, 409);
+            const action = String(body.action ?? "").trim().toLowerCase();
+            if (action === "reject") {
+                const rejected = rejectRegistration(deps.cloudAdmin, entry.id);
+                sendJson(res, 200, { ok: true, status: rejected.status, registrationId: rejected.id });
+                return;
+            }
+            if (action !== "approve")
+                throw new RelayError("Unknown approval action.", "registration_action_invalid", undefined, 400);
+            const approved = await approveRegistration({ ...deps.cloudAdmin, tenants: deps.tenantManager }, entry.id);
+            sendJson(res, 200, {
+                ok: true,
+                status: approved.entry.status,
+                registrationId: approved.entry.id,
+                customer: approved.customer,
+                loginUrl: approved.loginUrl,
+                emailSent: approved.emailSent,
+                ...(approved.emailError ? { emailError: approved.emailError } : {}),
+            });
             return;
         }
         if (segments.length === 3 && segments[1] === "register" && segments[2] === "status" && method === "GET") {
@@ -979,6 +1042,17 @@ async function handleRequest(req, res, deps) {
         const served = await sendFile(req, res, path.join(deps.publicDir, publicPage), { html: true });
         if (!served)
             throw new RelayError("This page is missing", "console_assets_missing", undefined, 500);
+        return;
+    }
+    // Operator approval page. The signed token lives in the URL fragment and is
+    // read by approve-registration.js; no auth cookie is required.
+    if (isGet && (pathname === "/approve-registration" || pathname === "/approve-registration.html")) {
+        const served = await sendFile(req, res, path.join(deps.publicDir, "approve-registration.html"), {
+            html: true,
+            headers: { "X-Robots-Tag": "noindex" },
+        });
+        if (!served)
+            throw new RelayError("The approval page is missing", "console_assets_missing", undefined, 500);
         return;
     }
     // Temporary grant registration page; account is created only after operator approval.
@@ -2367,6 +2441,10 @@ export async function startServer(options = {}) {
             logger,
         });
         await relay.startScheduler();
+        if (cloudAdmin) {
+            void notifyPendingRegistrationApprovals(cloudAdmin.store, cloudAdmin.email, env, logger)
+                .catch((error) => logger(`registration notification sweep: ${errorMessage(error)}`));
+        }
         if (tenantManager) {
             const pulseMs = Number(env.RELAY_CLOUD_TENANT_SCHEDULER_MS ?? "60000");
             if (Number.isFinite(pulseMs) && pulseMs > 0) {
@@ -2378,6 +2456,8 @@ export async function startServer(options = {}) {
                     })
                         .catch((error) => logger(`cloud tenant scheduler pulse: ${errorMessage(error)}`));
                     if (cloudAdmin) {
+                        void notifyPendingRegistrationApprovals(cloudAdmin.store, cloudAdmin.email, env, logger)
+                            .catch((error) => logger(`registration notification sweep: ${errorMessage(error)}`));
                         const freeAllowance = pricing?.free_allowance_milli_usd ?? 0;
                         void runLowBalanceChecksForActiveCustomers(cloudAdmin.store, cloudAdmin.ledger, cloudAdmin.email, freeAllowance).catch((error) => logger(`low balance email pass: ${errorMessage(error)}`));
                         void runOnboardingTopupNudges(cloudAdmin.store, cloudAdmin.ledger, cloudAdmin.email).catch((error) => logger(`onboarding top-up nudge: ${errorMessage(error)}`));

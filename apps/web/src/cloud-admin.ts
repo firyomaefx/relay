@@ -132,6 +132,57 @@ async function createCustomerPasswordResetInvite(
 }
 
 /** Admin-only manual top-up interface. Existing console session already guards these routes. */
+export interface RegistrationApprovalResult {
+  entry: NonNullable<ReturnType<CloudStore["getPendingRegistration"]>>;
+  customer: { id: string; displayName: string; email: string };
+  loginUrl: string;
+  emailSent: boolean;
+  emailError?: string;
+}
+
+export async function approveRegistration(deps: CloudAdminDeps, id: string): Promise<RegistrationApprovalResult> {
+  const entry = deps.store.getPendingRegistration(id);
+  if (!entry) throw new RelayError("Registration not found.", "registration_not_found", undefined, 404);
+  if (entry.status === "approved") throw new RelayError("This registration is already approved.", "registration_already_approved", undefined, 409);
+  if (entry.status !== "pending_approval") {
+    throw new RelayError("The user must verify their email before approval.", "registration_unverified", undefined, 409);
+  }
+  const passwordHash = deps.store.getPendingRegistrationPasswordHash(id);
+  if (!passwordHash) throw new RelayError("Registration password is missing.", "registration_password_missing", undefined, 409);
+  const existing = deps.store.getCustomerAuthByEmail(entry.email);
+  if (existing) throw new RelayError("A customer with this email already exists.", "registration_email_taken", undefined, 409);
+  const customer = deps.store.createCustomer({ displayName: entry.name, email: entry.email });
+  deps.store.setCustomerPassword(customer.id, passwordHash);
+  deps.store.createConnectToken(customer.id, `Registration approval: ${entry.email}`);
+  const approved = deps.store.approvePendingRegistration(id, customer.id);
+  if (!approved) throw new RelayError("Registration approval failed.", "registration_approval_failed", undefined, 500);
+  const publicBase = (process.env.RELAY_PUBLIC_URL?.trim() || "https://relay.duitpoket.fun").replace(/\/+$/, "");
+  if (deps.tenants) {
+    void bootstrapCustomerAfterSetup(customer, deps.tenants, deps.store, deps.email, {
+      publicBase,
+      sendWelcome: false,
+    }).catch(() => undefined);
+  }
+  const loginUrl = `${publicBase}/customer-login`;
+  const email = await sendEmail(deps.email, {
+    ...registrationApprovedEmail({ name: entry.name, loginUrl }),
+    to: entry.email,
+  });
+  return {
+    entry: approved,
+    customer: { id: customer.id, displayName: customer.displayName, email: customer.email },
+    loginUrl,
+    emailSent: email.sent,
+    ...(email.sent ? {} : { emailError: email.error ?? email.skipped }),
+  };
+}
+
+export function rejectRegistration(deps: CloudAdminDeps, id: string): NonNullable<ReturnType<CloudStore["getPendingRegistration"]>> {
+  const rejected = deps.store.rejectPendingRegistration(id);
+  if (!rejected) throw new RelayError("This registration cannot be rejected.", "registration_reject_invalid", undefined, 409);
+  return rejected;
+}
+
 export async function handleCloudAdmin(
   req: IncomingMessage,
   res: ServerResponse,
@@ -295,44 +346,19 @@ export async function handleCloudAdmin(
       const entry = deps.store.getPendingRegistration(id);
       if (!entry) throw new RelayError("Registration not found.", "registration_not_found", undefined, 404);
       if (action === "reject") {
-        const rejected = deps.store.rejectPendingRegistration(id);
-        if (!rejected) throw new RelayError("This registration cannot be rejected.", "registration_reject_invalid", undefined, 409);
+        const rejected = rejectRegistration(deps, id);
         send(res, 200, { ok: true, entry: rejected });
         return;
       }
       if (action !== "approve") throw new RelayError("Unknown registration action.", "registration_action_invalid", undefined, 400);
-      if (entry.status === "approved") throw new RelayError("This registration is already approved.", "registration_already_approved", undefined, 409);
-      if (entry.status !== "pending_approval") {
-        throw new RelayError("The user must verify their email before approval.", "registration_unverified", undefined, 409);
-      }
-      const passwordHash = deps.store.getPendingRegistrationPasswordHash(id);
-      if (!passwordHash) throw new RelayError("Registration password is missing.", "registration_password_missing", undefined, 409);
-      const existing = deps.store.getCustomerAuthByEmail(entry.email);
-      if (existing) throw new RelayError("A customer with this email already exists.", "registration_email_taken", undefined, 409);
-      const customer = deps.store.createCustomer({ displayName: entry.name, email: entry.email });
-      deps.store.setCustomerPassword(customer.id, passwordHash);
-      deps.store.createConnectToken(customer.id, `Registration approval: ${entry.email}`);
-      const approved = deps.store.approvePendingRegistration(id, customer.id);
-      if (!approved) throw new RelayError("Registration approval failed.", "registration_approval_failed", undefined, 500);
-      const publicBase = (process.env.RELAY_PUBLIC_URL?.trim() || "https://relay.duitpoket.fun").replace(/\/+$/, "");
-      if (deps.tenants) {
-        void bootstrapCustomerAfterSetup(customer, deps.tenants, deps.store, deps.email, {
-          publicBase,
-          sendWelcome: false,
-        }).catch(() => undefined);
-      }
-      const loginUrl = `${publicBase}/customer-login`;
-      const email = await sendEmail(deps.email, {
-        ...registrationApprovedEmail({ name: entry.name, loginUrl }),
-        to: entry.email,
-      });
+      const approved = await approveRegistration(deps, id);
       send(res, 201, {
         ok: true,
-        entry: approved,
-        customer: { id: customer.id, displayName: customer.displayName, email: customer.email },
-        loginUrl,
-        emailSent: email.sent,
-        emailError: email.sent ? undefined : email.error ?? email.skipped,
+        entry: approved.entry,
+        customer: approved.customer,
+        loginUrl: approved.loginUrl,
+        emailSent: approved.emailSent,
+        emailError: approved.emailError,
       });
       return;
     }

@@ -116,6 +116,7 @@ export interface PendingRegistration {
   emailVerifiedAt: string | null;
   approvedCustomerId: string | null;
   decidedAt: string | null;
+  operatorNotifiedAt: string | null;
 }
 
 export interface ApiKeyIdentity {
@@ -221,6 +222,7 @@ function toPendingRegistration(row: Record<string, unknown>): PendingRegistratio
     emailVerifiedAt: row.email_verified_at == null ? null : String(row.email_verified_at),
     approvedCustomerId: row.approved_customer_id == null ? null : String(row.approved_customer_id),
     decidedAt: row.decided_at == null ? null : String(row.decided_at),
+    operatorNotifiedAt: row.operator_notified_at == null ? null : String(row.operator_notified_at),
   };
 }
 
@@ -373,7 +375,8 @@ export class CloudStore {
         status TEXT NOT NULL DEFAULT 'unverified',
         created_at TEXT NOT NULL,
         approved_customer_id TEXT REFERENCES customers(id),
-        decided_at TEXT
+        decided_at TEXT,
+        operator_notified_at TEXT
       );
       CREATE INDEX IF NOT EXISTS pending_registrations_status_created ON pending_registrations(status, created_at);
       CREATE TABLE IF NOT EXISTS customer_invites (
@@ -409,6 +412,10 @@ export class CloudStore {
     }
     if (!customerColumns.some((column) => column.name === "session_version")) {
       db.exec("ALTER TABLE customers ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1");
+    }
+    const registrationColumns = db.prepare("PRAGMA table_info(pending_registrations)").all() as Array<{ name: string }>;
+    if (!registrationColumns.some((column) => column.name === "operator_notified_at")) {
+      db.exec("ALTER TABLE pending_registrations ADD COLUMN operator_notified_at TEXT");
     }
     const inviteColumns = db.prepare("PRAGMA table_info(customer_invites)").all() as Array<{ name: string }>;
     if (!inviteColumns.some((column) => column.name === "purpose")) {
@@ -883,7 +890,7 @@ export class CloudStore {
       | undefined;
     if (existing) return { entry: toPendingRegistration(existing), duplicate: true };
     const customer = this.db.prepare("SELECT id FROM customers WHERE email <> '' AND email = ? COLLATE NOCASE").get(email) as { id?: string } | undefined;
-    if (customer) return { entry: { id: "", name, email, status: "approved", createdAt: "", emailVerifiedAt: null, approvedCustomerId: customer.id ?? null, decidedAt: null }, duplicate: true };
+    if (customer) return { entry: { id: "", name, email, status: "approved", createdAt: "", emailVerifiedAt: null, approvedCustomerId: customer.id ?? null, decidedAt: null, operatorNotifiedAt: null }, duplicate: true };
     const id = `reg_${randomUUID()}`;
     const createdAt = new Date().toISOString();
     this.db.prepare(
@@ -924,15 +931,29 @@ export class CloudStore {
     return row?.password_hash ?? null;
   }
 
-  verifyPendingRegistration(tokenHash: string): PendingRegistration | null {
+  verifyPendingRegistration(tokenHash: string): { entry: PendingRegistration; newlyVerified: boolean } | null {
     const entry = this.getPendingRegistrationByTokenHash(tokenHash);
     if (!entry) return null;
-    if (entry.status === "pending_approval") return entry;
+    if (entry.status === "pending_approval") return { entry, newlyVerified: false };
     if (entry.status !== "unverified" || entry.emailVerifiedAt) return null;
     const row = this.db.prepare("SELECT verification_expires_at FROM pending_registrations WHERE id = ?").get(entry.id) as { verification_expires_at?: string } | undefined;
     if (!row?.verification_expires_at || Date.parse(row.verification_expires_at) < Date.now()) return null;
     this.db.prepare("UPDATE pending_registrations SET status = 'pending_approval', email_verified_at = ? WHERE id = ?").run(new Date().toISOString(), entry.id);
-    return this.getPendingRegistration(entry.id);
+    return { entry: this.getPendingRegistration(entry.id)!, newlyVerified: true };
+  }
+
+  listPendingRegistrationsAwaitingNotification(limit = 10): PendingRegistration[] {
+    const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(50, Math.floor(limit))) : 10;
+    const rows = this.db.prepare(
+      "SELECT * FROM pending_registrations WHERE status = 'pending_approval' AND operator_notified_at IS NULL ORDER BY created_at ASC LIMIT ?",
+    ).all(safeLimit) as Record<string, unknown>[];
+    return rows.map(toPendingRegistration);
+  }
+
+  markPendingRegistrationNotified(id: string, at = new Date().toISOString()): void {
+    this.db.prepare(
+      "UPDATE pending_registrations SET operator_notified_at = ? WHERE id = ? AND operator_notified_at IS NULL",
+    ).run(at, id);
   }
 
   approvePendingRegistration(id: string, customerId: string): PendingRegistration | null {

@@ -239,6 +239,48 @@ export function registrationApprovedEmail(input: { name: string; loginUrl: strin
   };
 }
 
+export function operatorRegistrationEmail(input: {
+  name: string;
+  email: string;
+  createdAt: string;
+  approvalUrl: string;
+  adminUrl: string;
+}): EmailMessage {
+  const applicant = input.name.trim() || "there";
+  const submitted = (() => {
+    const parsed = new Date(input.createdAt);
+    return Number.isNaN(parsed.getTime()) ? input.createdAt : parsed.toUTCString();
+  })();
+  const text = [
+    "A new Relay Cloud registration is waiting for your approval.",
+    "",
+    `Name: ${applicant}`,
+    `Email: ${input.email}`,
+    `Registered: ${submitted}`,
+    "",
+    `Approve or reject without signing in: ${input.approvalUrl}`,
+    "",
+    `Admin fallback: ${input.adminUrl}`,
+    "",
+    "This approval link is a private operator link and expires in 7 days. Do not forward it.",
+    "",
+    "— Relay",
+  ].join("\n");
+  return {
+    to: "",
+    subject: `Relay registration awaiting approval: ${applicant}`,
+    text,
+    html: layout("A registration needs approval.", `<p style="margin:0 0 12px">A new Relay Cloud registration is waiting for your approval.</p>
+      <p style="margin:0 0 4px"><strong>${escapeHtml(applicant)}</strong></p>
+      <p style="margin:0 0 4px">${escapeHtml(input.email)}</p>
+      <p style="margin:0 0 18px;color:#666">Registered ${escapeHtml(submitted)}</p>
+      <p style="margin:0 0 18px"><a href="${escapeHtml(input.approvalUrl)}" style="display:inline-block;padding:11px 18px;border-radius:10px;background:#111;color:#fff;text-decoration:none">Review and approve</a></p>
+      <p style="margin:0 0 12px">You can approve or reject this registration without signing into the admin console. The link expires in 7 days.</p>
+      <p style="margin:0 0 12px;font-size:13px;color:#666">Admin fallback: <a href="${escapeHtml(input.adminUrl)}">${escapeHtml(input.adminUrl)}</a></p>
+      <p style="margin:0;font-size:13px;color:#666">This is a private operator link. Do not forward it.</p>`),
+  };
+}
+
 export function waitlistConfirmationEmail(input: {
   name: string;
   position: number;
