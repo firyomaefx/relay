@@ -2458,32 +2458,85 @@
   }
 
   function connectAiSetupBlock() {
+    const provider = connectAiProvider(state.connectAiProvider);
     const url = state.mcpLink?.url ?? "";
     if (!url) return "";
+    const security = "Treat this URL like a password; anyone with it can act as you in Relay.";
+    const finish = "After connecting, return to Relay and click Test connection.";
+    if (provider.id === "claude") {
+      return [
+        "Claude — setup checklist for you (Claude chat cannot add this automatically)",
+        "",
+        "1. Open https://claude.ai/customize/connectors",
+        "2. Click Add custom connector.",
+        "3. Name: Relay Cloud",
+        `4. URL: ${url}`,
+        "5. Sign-in: No sign in.",
+        "6. Click Connect.",
+        "",
+        security,
+        "",
+        finish,
+      ].join("\n");
+    }
+    if (provider.id === "chatgpt") {
+      return [
+        "ChatGPT — setup checklist for you (ChatGPT chat cannot add this automatically)",
+        "",
+        "1. Open https://chatgpt.com/",
+        "2. Settings → Security and sign-in → turn on Developer mode.",
+        "3. Go to Plugins → + → Add custom MCP server.",
+        "4. Name: Relay Cloud",
+        `5. URL: ${url}`,
+        "6. Authentication: No authentication → Create.",
+        "7. Start a new chat, click + → Connectors, and enable Relay.",
+        "",
+        security,
+        "",
+        finish,
+      ].join("\n");
+    }
+    if (provider.id === "grok") {
+      return [
+        "Grok — setup checklist for you (Grok chat cannot add this automatically)",
+        "",
+        "1. Open https://grok.com/connectors",
+        "2. Click New Connector → Custom.",
+        "3. Name: Relay Cloud",
+        `4. URL: ${url}`,
+        "5. Save. Complete sign-in only if Grok asks.",
+        "",
+        security,
+        "",
+        finish,
+      ].join("\n");
+    }
+    if (provider.id === "manus") {
+      return [
+        "Manus — setup checklist for you (Manus chat cannot add this automatically)",
+        "",
+        "1. Open https://manus.im/",
+        "2. Settings → Integrations → Custom MCP Servers → Add Server.",
+        "3. Name: Relay Cloud",
+        `4. URL: ${url}`,
+        "5. Save.",
+        "",
+        security,
+        "",
+        finish,
+      ].join("\n");
+    }
     return [
-      "Relay Cloud — connect this MCP server",
-      `URL: ${url}`,
+      "Your AI — setup checklist for you",
       "",
-      "Claude web:",
-      "Customize → Connectors → Add custom connector",
-      "Name: Relay Cloud",
-      "URL: paste the URL above",
-      "Sign-in: No sign in → Connect.",
+      "1. Open your AI's remote MCP server settings.",
+      "2. Add a remote MCP server named Relay Cloud.",
+      `3. URL: ${url}`,
+      "4. Save, then enable Relay if your AI asks.",
       "",
-      "ChatGPT:",
-      "Settings → Security and sign-in → Developer mode.",
-      "Plugins → + → Add custom MCP server → paste the URL → No authentication → Create.",
-      "Then enable Relay in the chat with + → Connectors.",
+      security,
       "",
-      "Claude Code:",
-      `claude mcp add --transport http relay-cloud "${url}"`,
-      "",
-      "Codex:",
-      `codex mcp add relay-cloud --url "${url}"`,
-      "",
-      "Treat this URL like a password; anyone with it can act as you in Relay.",
-      "",
-      "After connecting, return to Relay and click Test connection.",
+      finish,
     ].join("\n");
   }
 
@@ -2496,7 +2549,8 @@
     }
     try {
       await navigator.clipboard.writeText(block);
-      toast({ tone: "success", title: "Setup steps copied", text: "Paste them into notes or ask an AI to walk you through." });
+      const provider = connectAiProvider(state.connectAiProvider);
+      toast({ tone: "success", title: `${provider.name} setup copied`, text: "Paste it into notes or follow the numbered steps." });
     } catch {
       if (els.connectAiTech) els.connectAiTech.open = true;
       toast({ tone: "info", title: "Copy blocked", text: "Open Technical details and copy the link there." });
@@ -2578,18 +2632,26 @@
         els.connectAiPrimaryBtn.disabled = !link || state.mcpChecking;
       }
       if (els.connectAiCopyBtn) els.connectAiCopyBtn.disabled = !link;
-      if (els.connectAiSetupBtn) els.connectAiSetupBtn.disabled = !link;
+      if (els.connectAiSetupBtn) {
+        els.connectAiSetupBtn.disabled = !link;
+        els.connectAiSetupBtn.textContent = provider.id === "other" ? "Copy setup steps" : `Copy ${provider.name} steps`;
+      }
       if (els.connectAiTestBtn) els.connectAiTestBtn.disabled = !link || state.mcpChecking || state.connectAiTesting;
       if (els.connectAiTestResult) {
         els.connectAiTestResult.dataset.tone = state.connectAiTestTone || "";
         els.connectAiTestResult.textContent = state.connectAiTestMessage || "";
       }
-      if (els.connectAiToolsBody) {
-        els.connectAiToolsBody.innerHTML = link ? `
-          <p>These commands add Relay to a coding agent directly.</p>
-          <pre><code>claude mcp add --transport http relay-cloud "${escapeHtml(link.url)}"</code></pre>
-          <pre><code>codex mcp add relay-cloud --url "${escapeHtml(link.url)}"</code></pre>
-          <p>Cursor: Settings → MCP → Add remote server, then paste the link.</p>` : "";
+      if (els.connectAiTools && els.connectAiToolsBody) {
+        const coding = provider.id === "claude"
+          ? { label: "Using Claude Code instead?", command: `claude mcp add --transport http relay-cloud "${link?.url ?? ""}"` }
+          : provider.id === "chatgpt"
+            ? { label: "Using Codex instead?", command: `codex mcp add relay-cloud --url "${link?.url ?? ""}"` }
+            : null;
+        els.connectAiTools.hidden = !link || !coding;
+        els.connectAiTools.querySelector("summary").textContent = coding?.label ?? "Using a coding agent?";
+        els.connectAiToolsBody.innerHTML = link && coding
+          ? `<p>This command adds Relay to that coding agent directly.</p><pre><code>${escapeHtml(coding.command)}</code></pre>`
+          : "";
       }
     }
 

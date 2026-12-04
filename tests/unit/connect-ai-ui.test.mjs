@@ -26,6 +26,10 @@ test("Connect AI screen and provider cards are present", () => {
   assert.match(html, /id="connectAiSetupBtn"/);
   assert.match(js, /page path|copyConnectAiSetup|Copy setup steps/);
   assert.match(js, /testRun: true/);
+  assert.match(js, /ChatGPT — setup checklist/);
+  assert.match(js, /Claude — setup checklist/);
+  assert.match(js, /provider.id === "chatgpt"/);
+  assert.match(js, /Copy \$\{provider.name\} steps/);
   assert.match(html, /id="connectAiUrl"/);
   assert.match(html, /id="connectAiTestBtn"/);
   assert.match(js, /CONNECT_AI_PROVIDERS/);
