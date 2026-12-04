@@ -8,8 +8,8 @@
   <meta name="description" content="Relay publishing console." />
   <title>Relay</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css?v=20261129sso" />
-  <script src="/app.js?v=20261204sep2" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261204email3" />
+  <script src="/app.js?v=20261204email3" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -498,87 +498,135 @@
 
         <section class="screen" id="screen-email" data-screen="email" aria-labelledby="emailTitle" hidden>
           <div class="screen-intro">
-            <p class="eyebrow">Email program</p>
-            <h2 class="display" id="emailTitle">Email<span class="display-dot">.</span></h2>
-            <p class="lede">Stored campaigns, Brevo scheduling, and automatic promo follow-ups when recipients reply — no manual inbox triage.</p>
+            <div>
+              <p class="eyebrow">Email</p>
+              <h2 class="display" id="emailTitle">Email<span class="display-dot">.</span></h2>
+              <p class="lede">Upload your audience. Write a draft. Schedule it.</p>
+            </div>
+            <p class="email-workspace-status" id="emailWorkspaceStatus">Loading…</p>
           </div>
-          <div class="posts-toolbar">
-            <div class="segmented posts-tabs" role="tablist" aria-label="Email views">
-              <button class="segmented-btn is-active" id="emailTabLibrary" type="button" data-email-tab="library">Library</button>
-              <button class="segmented-btn" id="emailTabScheduled" type="button" data-email-tab="scheduled">Scheduled</button>
-              <button class="segmented-btn" id="emailTabAutomation" type="button" data-email-tab="automation">Automation</button>
+
+          <div class="email-toolbar">
+            <div class="segmented" role="tablist" aria-label="Email views">
+              <button class="segmented-btn is-active" id="emailTabAudience" type="button" data-email-tab="audience" role="tab" aria-selected="true">Audience</button>
+              <button class="segmented-btn" id="emailTabCampaigns" type="button" data-email-tab="campaigns" role="tab" aria-selected="false">Drafts &amp; plans</button>
+            </div>
+            <button class="ghost-btn small" id="emailAdvancedBtn" type="button">Advanced</button>
+          </div>
+
+          <div id="emailAudiencePanel">
+            <div class="bezel reveal" style="--i:0">
+              <section class="panel" aria-labelledby="emailUploadTitle">
+                <header class="panel-head">
+                  <div>
+                    <p class="panel-eyebrow">Step 1</p>
+                    <h3 id="emailUploadTitle">Upload your email list</h3>
+                  </div>
+                  <span class="count-badge" id="emailAudienceCount">0</span>
+                </header>
+                <div class="upload-zone" id="emailUploadZone" tabindex="0" role="button" aria-label="Upload your email list">
+                  <span class="upload-zone-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 16V4" /><path d="m7.5 8.5 4.5-4.5 4.5 4.5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+                    </svg>
+                  </span>
+                  <strong>Drop your email list here</strong>
+                  <p>CSV, Excel, PDF or TXT · up to 10 MB · up to 20,000 rows</p>
+                  <div class="upload-zone-actions">
+                    <button class="primary-btn" id="emailChooseBtn" type="button">Choose file</button>
+                    <button class="ghost-btn" id="emailPasteToggle" type="button">Paste emails</button>
+                  </div>
+                  <input id="emailFileInput" type="file" accept=".csv,.tsv,.txt,.xlsx,.xls,.pdf" hidden />
+                </div>
+                <p class="hint" id="emailUploadResult" role="status"></p>
+                <div class="audience-summary" id="emailAudienceSummary">
+                  <div>
+                    <span class="audience-summary-label">Audience</span>
+                    <strong id="emailAudienceTotal">0 contacts</strong>
+                  </div>
+                  <p class="hint" id="emailAudienceDetail">No list uploaded yet.</p>
+                </div>
+                <div id="emailPastePanel" hidden>
+                  <label class="field field-wide"><span>Paste emails or a small table</span>
+                    <textarea id="emailPasteText" rows="6" placeholder="Name, email&#10;Aina, aina@example.com"></textarea>
+                  </label>
+                  <button class="primary-btn" id="emailPasteBtn" type="button">Add pasted emails</button>
+                </div>
+              </section>
             </div>
           </div>
-          <div class="bezel reveal" style="--i:0">
-            <section class="panel" id="emailProgramPanel" aria-labelledby="emailProgramTitle">
+
+          <div id="emailCampaignsPanel" hidden>
+            <div class="campaigns-toolbar">
+              <div>
+                <p class="panel-eyebrow">Step 2</p>
+                <h3>Drafts &amp; plans</h3>
+              </div>
+              <button class="primary-btn" id="emailNewBtn" type="button">New email</button>
+            </div>
+
+            <form class="bezel email-composer" id="emailComposerForm" hidden>
+              <div class="email-composer-head">
+                <div>
+                  <p class="panel-eyebrow">New email</p>
+                  <h3>Write a draft or plan</h3>
+                </div>
+                <button class="icon-btn" id="emailCancelCompose" type="button" aria-label="Close composer">✕</button>
+              </div>
+              <p class="hint email-composer-audience" id="emailComposerAudience">Audience: none yet.</p>
+              <label class="field field-wide"><span>Subject</span>
+                <input id="emailSubject" name="subject" type="text" autocomplete="off" placeholder="A short subject line" />
+              </label>
+              <label class="field field-wide"><span>Message</span>
+                <textarea id="emailMessage" name="message" rows="7" placeholder="Write your email here…"></textarea>
+              </label>
+              <label class="field"><span>Send at (optional)</span>
+                <input id="emailScheduleAt" name="scheduleAt" type="datetime-local" />
+              </label>
+              <div class="email-composer-actions">
+                <button class="ghost-btn" id="emailSaveDraft" type="submit">Save draft</button>
+                <button class="primary-btn" id="emailScheduleBtn" type="button">Schedule send</button>
+              </div>
+              <p class="hint" id="emailComposerHint"></p>
+            </form>
+
+            <div class="email-board">
+              <div class="bezel reveal" style="--i:1">
+                <section class="panel" aria-labelledby="emailDraftsTitle">
+                  <header class="panel-head">
+                    <div>
+                      <p class="panel-eyebrow">Not scheduled</p>
+                      <h3 id="emailDraftsTitle">Drafts</h3>
+                    </div>
+                    <span class="count-badge" id="emailDraftsCount">0</span>
+                  </header>
+                  <div class="email-card-list" id="emailDraftsList"></div>
+                </section>
+              </div>
+              <div class="bezel reveal" style="--i:2">
+                <section class="panel" aria-labelledby="emailPlansTitle">
+                  <header class="panel-head">
+                    <div>
+                      <p class="panel-eyebrow">Scheduled</p>
+                      <h3 id="emailPlansTitle">Plans</h3>
+                    </div>
+                    <span class="count-badge" id="emailPlansCount">0</span>
+                  </header>
+                  <div class="email-card-list" id="emailPlansList"></div>
+                </section>
+              </div>
+            </div>
+          </div>
+
+          <div class="bezel reveal" id="emailAdvancedPanel" hidden>
+            <section class="panel" aria-labelledby="emailAdvancedTitle">
               <header class="panel-head">
                 <div>
-                  <p class="panel-eyebrow">Status</p>
-                  <h3 id="emailProgramTitle">Program health</h3>
+                  <p class="panel-eyebrow">Advanced</p>
+                  <h3 id="emailAdvancedTitle">Automation &amp; delivery</h3>
                 </div>
               </header>
               <p class="hint" id="emailProgramSummary">Loading…</p>
-            </section>
-          </div>
-          <div class="bezel reveal" style="--i:1" id="emailLibraryPanel">
-            <section class="panel" aria-labelledby="emailLibraryTitle">
-              <header class="panel-head">
-                <div>
-                  <p class="panel-eyebrow">Store</p>
-                  <h3 id="emailLibraryTitle">Library</h3>
-                </div>
-              </header>
-              <form class="form-grid" id="emailLibraryForm">
-                <label class="field"><span>Kind</span>
-                  <select id="emailKind" name="kind">
-                    <option value="promo">Promo (active follow-up)</option>
-                    <option value="broadcast">Broadcast</option>
-                    <option value="transactional">Transactional</option>
-                    <option value="followup">Follow-up</option>
-                  </select>
-                </label>
-                <label class="field"><span>Mode</span>
-                  <select id="emailBrevoMode" name="brevoMode">
-                    <option value="campaign">Campaign (list)</option>
-                    <option value="transactional">Transactional</option>
-                  </select>
-                </label>
-                <label class="field"><span>Subject</span>
-                  <input id="emailSubject" name="subject" type="text" autocomplete="off" required />
-                </label>
-                <label class="field"><span>Schedule (optional)</span>
-                  <input id="emailScheduleAt" name="scheduleAt" type="datetime-local" />
-                </label>
-                <label class="field"><span>List IDs (comma-separated, campaigns)</span>
-                  <input id="emailListIds" name="listIds" type="text" placeholder="12, 34" autocomplete="off" />
-                </label>
-                <label class="field field-wide"><span>HTML body</span>
-                  <textarea id="emailHtml" name="htmlContent" rows="8" required></textarea>
-                </label>
-                <button type="submit" class="primary-btn" id="emailSaveBtn">Save to library</button>
-              </form>
-              <div class="list" id="emailLibraryList"></div>
-            </section>
-          </div>
-          <div class="bezel reveal" style="--i:2" id="emailScheduledPanel" hidden>
-            <section class="panel" aria-labelledby="emailScheduledTitle">
-              <header class="panel-head">
-                <div>
-                  <p class="panel-eyebrow">Brevo</p>
-                  <h3 id="emailScheduledTitle">Scheduled email</h3>
-                </div>
-              </header>
-              <div class="list" id="emailScheduledList"></div>
-            </section>
-          </div>
-          <div class="bezel reveal" style="--i:2" id="emailAutomationPanel" hidden>
-            <section class="panel" aria-labelledby="emailAutomationTitle">
-              <header class="panel-head">
-                <div>
-                  <p class="panel-eyebrow">Automatic</p>
-                  <h3 id="emailAutomationTitle">Reply and promo log</h3>
-                </div>
-              </header>
               <div class="list" id="emailAutomationList"></div>
             </section>
           </div>

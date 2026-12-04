@@ -434,6 +434,32 @@ export class RelayService {
     return this.forceMock;
   }
 
+  async emailSenderStatus(): Promise<{ connected: boolean; from?: string }> {
+    const adapter = this.getAdapter("brevo");
+    const ctx = this.adapterContext();
+    const connected = adapter.isConfigured(ctx);
+    const account = this.store.read((db) => db.accounts.brevo?.account);
+    return { connected, ...(account?.handle ? { from: account.handle } : {}) };
+  }
+
+  async syncEmailAudience(name: string, emails: string[]): Promise<{ listId: number | null; imported: number; error?: string }> {
+    const adapter = this.getAdapter("brevo");
+    const ctx = this.adapterContext();
+    if (!adapter.createEmailList || !adapter.importEmailContacts) {
+      return { listId: null, imported: 0, error: "Email sending is not available for this workspace." };
+    }
+    if (!adapter.isConfigured(ctx)) {
+      return { listId: null, imported: 0, error: "Connect an email sender before scheduling email." };
+    }
+    try {
+      const list = await adapter.createEmailList(ctx, name);
+      const result = await adapter.importEmailContacts(ctx, list.id, emails);
+      return { listId: list.id, imported: result.imported };
+    } catch (error) {
+      return { listId: null, imported: 0, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
   async listBrevoEmailLists(): Promise<Array<{ id: number; name: string }>> {
     const adapter = this.getAdapter("brevo");
     if (!adapter.listEmailLists) {

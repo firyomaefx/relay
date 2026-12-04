@@ -195,8 +195,10 @@
     calendarMode: "month",
     calendarCursor: new Date(),
     retrying: new Set(),
-    emailTab: "library",
+    emailTab: "audience",
     emailProgram: null,
+    emailWorkspace: null,
+    emailEditingId: null,
     emailLibrary: [],
     emailQueue: [],
     emailAutomation: null,
@@ -2981,102 +2983,134 @@
     updatePublishAvailability();
   }
 
+  function emailHtmlFromText(text) {
+    const escaped = escapeHtml(text.trim());
+    return escaped.split(/\n{2,}/).map((part) => `<p>${part.replace(/\n/g, "<br>")}</p>`).join("");
+  }
+
+  function emailTextFromHtml(html) {
+    const node = document.createElement("div");
+    node.innerHTML = html ?? "";
+    return node.textContent ?? "";
+  }
+
+  function formatEmailWhen(value) {
+    if (!value) return "Not scheduled";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  }
+
+  function currentEmailListId() {
+    const audience = state.emailWorkspace?.audience;
+    const editing = state.emailLibrary.find((row) => row.id === state.emailEditingId);
+    const existing = editing?.recipients?.listIds?.[0];
+    return audience?.brevoListId ?? existing ?? null;
+  }
+
   function setEmailTab(tab) {
-    state.emailTab = tab;
-    const tabs = ["library", "scheduled", "automation"];
-    for (const name of tabs) {
+    state.emailTab = tab === "campaigns" ? "campaigns" : "audience";
+    for (const name of ["audience", "campaigns"]) {
       const btn = document.getElementById(`emailTab${name[0].toUpperCase()}${name.slice(1)}`);
       if (btn) {
-        const active = name === tab;
+        const active = name === state.emailTab;
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-selected", active ? "true" : "false");
       }
     }
-    if (els.emailLibraryPanel) els.emailLibraryPanel.hidden = tab !== "library";
-    if (els.emailScheduledPanel) els.emailScheduledPanel.hidden = tab !== "scheduled";
-    if (els.emailAutomationPanel) els.emailAutomationPanel.hidden = tab !== "automation";
+    if (els.emailAudiencePanel) els.emailAudiencePanel.hidden = state.emailTab !== "audience";
+    if (els.emailCampaignsPanel) els.emailCampaignsPanel.hidden = state.emailTab !== "campaigns";
     renderEmail();
   }
 
   async function loadEmailState() {
-    const [program, library, scheduled, automation] = await Promise.all([
-      api("/api/email/program"),
-      api("/api/email/library"),
-      api("/api/email/scheduled"),
-      api("/api/email/automation/log?limit=80"),
-    ]);
-    state.emailProgram = program;
-    state.emailLibrary = library.library ?? [];
-    state.emailQueue = scheduled.queue ?? [];
-    state.emailAutomation = automation;
-    if (els.navEmailBadge) {
-      const errors = (automation.actions ?? []).filter((row) => row.kind === "error").length;
-      els.navEmailBadge.hidden = errors === 0;
-      if (!els.navEmailBadge.hidden) els.navEmailBadge.textContent = String(errors);
+    const workspace = await api("/api/email/workspace");
+    state.emailWorkspace = workspace;
+    state.emailProgram = workspace.program ?? null;
+    state.emailLibrary = workspace.drafts ?? [];
+    state.emailQueue = workspace.plans ?? [];
+    state.emailAutomation = workspace.program?.automation ?? null;
+  }
+
+  function renderEmailCards() {
+    const audienceCount = Number(state.emailWorkspace?.audience?.count ?? 0);
+    const drafts = state.emailLibrary ?? [];
+    const plans = state.emailQueue ?? [];
+    if (els.emailDraftsCount) els.emailDraftsCount.textContent = String(drafts.length);
+    if (els.emailPlansCount) els.emailPlansCount.textContent = String(plans.length);
+    if (els.emailDraftsList) {
+      els.emailDraftsList.innerHTML = drafts.length
+        ? drafts.map((entry) => `<article class="email-card">
+            <div class="email-card-head"><strong>${escapeHtml(entry.subject || "Untitled draft")}</strong><span class="pill">Draft</span></div>
+            <p class="email-card-meta">Edited ${escapeHtml(formatEmailWhen(entry.updatedAt))} · ${audienceCount.toLocaleString()} contacts</p>
+            <div class="email-card-actions">
+              <button type="button" class="ghost-btn" data-email-edit="${escapeAttr(entry.id)}">Edit</button>
+              <button type="button" class="ghost-btn" data-email-open-schedule="${escapeAttr(entry.id)}">Schedule</button>
+              <button type="button" class="ghost-btn" data-email-delete="${escapeAttr(entry.id)}">Delete</button>
+            </div>
+          </article>`).join("")
+        : `<p class="email-empty">No drafts yet. Start with a subject and a short message.</p>`;
+    }
+    if (els.emailPlansList) {
+      els.emailPlansList.innerHTML = plans.length
+        ? plans.map((job) => `<article class="email-card">
+            <div class="email-card-head"><strong>${escapeHtml(job.subject || "Email plan")}</strong><span class="pill">${escapeHtml(job.status === "delegated" ? "Scheduled" : job.status)}</span></div>
+            <p class="email-card-meta">${escapeHtml(formatEmailWhen(job.scheduleAt))} · ${Number(job.audienceCount ?? audienceCount).toLocaleString()} contacts</p>
+            <div class="email-card-actions"><button type="button" class="ghost-btn" data-cancel-job="${escapeAttr(job.id)}">Cancel</button></div>
+          </article>`).join("")
+        : `<p class="email-empty">No plans yet. Schedule a draft when you are ready.</p>`;
     }
   }
 
   function renderEmail() {
     if (state.screen !== "email") return;
-    const health = state.emailProgram?.health ?? {};
+    const workspace = state.emailWorkspace;
+    const audience = workspace?.audience;
+    const sender = workspace?.sender;
+    const count = Number(audience?.count ?? 0);
+    if (els.emailWorkspaceStatus) {
+      els.emailWorkspaceStatus.innerHTML = `${count.toLocaleString()} contact${count === 1 ? "" : "s"} · ${sender?.connected ? '<span class="status-dot"></span>Email sending connected' : "Email sending not connected"}`;
+    }
+    if (els.emailAudienceCount) els.emailAudienceCount.textContent = String(count);
+    if (els.emailAudienceTotal) els.emailAudienceTotal.textContent = `${count.toLocaleString()} contacts`;
+    if (els.emailAudienceDetail) {
+      els.emailAudienceDetail.textContent = audience?.lastImportAt
+        ? `Last upload ${formatEmailWhen(audience.lastImportAt)}${audience.lastImported ? ` · ${Number(audience.lastImported).toLocaleString()} added` : ""}`
+        : "No list uploaded yet.";
+    }
+    const listId = currentEmailListId();
+    if (els.emailComposerAudience) {
+      els.emailComposerAudience.textContent = listId
+        ? `Audience: ${count > 0 ? `${count.toLocaleString()} contacts` : "saved email list"}`
+        : count > 0
+          ? "Audience saved locally; connect email sending before scheduling."
+          : "Audience: none yet. Upload a list first.";
+    }
+    if (els.emailScheduleBtn) {
+      els.emailScheduleBtn.disabled = !(Boolean(listId) && Boolean(sender?.connected));
+    }
+    if (els.emailComposerHint) {
+      els.emailComposerHint.textContent = !listId && count === 0
+        ? "Upload an audience before scheduling a send."
+        : !sender?.connected
+          ? "Connect Brevo under Accounts to schedule email."
+          : !listId
+            ? "This audience is saved locally. Re-upload or retry the Brevo sync before scheduling."
+            : "";
+    }
+    renderEmailCards();
     if (els.emailProgramSummary) {
-      const parts = [
+      const health = workspace?.program?.health ?? {};
+      els.emailProgramSummary.textContent = [
         health.automationEnabled ? "Automation on" : "Automation off",
         health.webhookRegistered ? "Inbound webhook registered" : "Webhook pending",
-        health.activePromo ? "Active promo set" : "No active promo",
         health.deepSeekConfigured ? "DeepSeek ready" : "Rule-based replies only",
-      ];
-      els.emailProgramSummary.textContent = parts.join(" · ");
+      ].join(" · ");
     }
-    if (state.emailTab === "library" && els.emailLibraryList) {
-      const activeId = state.emailProgram?.program?.activePromoId;
-      if (!state.emailLibrary.length) {
-        els.emailLibraryList.innerHTML = `<p class="empty-note">Save a promo email to power automatic reply follow-ups.</p>`;
-      } else {
-        els.emailLibraryList.innerHTML = state.emailLibrary
-          .map(
-            (entry) => `<article class="list-card">
-              <header><strong>${escapeHtml(entry.subject)}</strong>
-              <span class="pill">${escapeHtml(entry.kind)}${entry.id === activeId ? " · active" : ""}</span></header>
-              <p class="meta">${escapeHtml(entry.brevoMode)} · v${entry.version}</p>
-              <div class="card-actions">
-                <button type="button" class="ghost-btn" data-email-schedule="${escapeAttr(entry.id)}">Schedule</button>
-              </div>
-            </article>`,
-          )
-          .join("");
-      }
-    }
-    if (state.emailTab === "scheduled" && els.emailScheduledList) {
-      const jobs = state.emailQueue.filter((job) => job.status === "pending" || job.status === "delegated");
-      els.emailScheduledList.innerHTML = jobs.length
-        ? jobs
-            .map(
-              (job) => `<article class="list-card">
-                <header><strong>${escapeHtml(job.draft?.options?.brevo?.brevoSubject ?? "Email")}</strong>
-                <span class="pill">${escapeHtml(job.status)}</span></header>
-                <p class="meta">${escapeHtml(job.scheduleAt)}</p>
-                <button type="button" class="ghost-btn" data-cancel-job="${escapeAttr(job.id)}">Cancel</button>
-              </article>`,
-            )
-            .join("")
-        : `<p class="empty-note">No Brevo email scheduled.</p>`;
-    }
-    if (state.emailTab === "automation" && els.emailAutomationList) {
-      const rows = state.emailAutomation?.actions ?? [];
+    if (els.emailAutomationList) {
+      const rows = workspace?.program?.automation?.actions ?? [];
       els.emailAutomationList.innerHTML = rows.length
-        ? rows
-            .slice()
-            .reverse()
-            .map(
-              (row) => `<article class="list-card">
-                <header><strong>${escapeHtml(row.kind)}</strong><span class="pill">${escapeHtml(row.classification ?? "")}</span></header>
-                <p class="meta">${escapeHtml(row.at)}${row.fromEmail ? ` · ${escapeHtml(row.fromEmail)}` : ""}</p>
-                ${row.detail ? `<p class="hint">${escapeHtml(row.detail)}</p>` : ""}
-              </article>`,
-            )
-            .join("")
-        : `<p class="empty-note">Inbound replies will appear here automatically.</p>`;
+        ? rows.slice().reverse().slice(0, 30).map((row) => `<article class="list-card"><header><strong>${escapeHtml(row.kind)}</strong><span class="pill">${escapeHtml(row.classification ?? "")}</span></header><p class="meta">${escapeHtml(row.at)}${row.fromEmail ? ` · ${escapeHtml(row.fromEmail)}` : ""}</p></article>`).join("")
+        : `<p class="email-empty">Inbound replies will appear here.</p>`;
     }
   }
 
@@ -3084,9 +3118,121 @@
     try {
       await loadEmailState();
     } catch (error) {
-      toast({ tone: "error", title: "Email program unavailable", text: error.message });
+      toast({ tone: "error", title: "Email workspace unavailable", text: error.message });
     }
     setEmailTab(state.emailTab);
+  }
+
+  function openEmailComposer(entry) {
+    const form = els.emailComposerForm;
+    if (!form) return;
+    state.emailEditingId = entry?.id ?? null;
+    form.hidden = false;
+    if (els.emailSubject) els.emailSubject.value = entry?.subject ?? "";
+    if (els.emailMessage) els.emailMessage.value = entry ? emailTextFromHtml(entry.htmlContent) : "";
+    if (els.emailScheduleAt) els.emailScheduleAt.value = entry?.scheduleAt ? new Date(entry.scheduleAt).toISOString().slice(0, 16) : "";
+    if (els.emailComposerHint) els.emailComposerHint.textContent = entry ? "Editing a saved draft." : "";
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+    els.emailSubject?.focus();
+    renderEmail();
+  }
+
+  function closeEmailComposer() {
+    state.emailEditingId = null;
+    if (els.emailComposerForm) els.emailComposerForm.hidden = true;
+  }
+
+  function emailDraftPayload() {
+    const subject = els.emailSubject?.value?.trim() ?? "";
+    const message = els.emailMessage?.value?.trim() ?? "";
+    const listId = currentEmailListId();
+    return {
+      subject: subject || "Untitled draft",
+      htmlContent: emailHtmlFromText(message) || "<p></p>",
+      kind: "broadcast",
+      brevoMode: listId ? "campaign" : "transactional",
+      recipients: listId ? { listIds: [listId] } : undefined,
+      sender: undefined,
+    };
+  }
+
+  async function saveEmailDraft() {
+    const payload = emailDraftPayload();
+
+    try {
+      const result = state.emailEditingId
+        ? await api(`/api/email/library/${encodeURIComponent(state.emailEditingId)}`, { method: "PATCH", body: payload })
+        : await api("/api/email/library", { method: "POST", body: payload });
+      toast({ tone: "success", title: "Draft saved", text: result.entry?.subject ?? payload.subject });
+      closeEmailComposer();
+      await renderEmailScreen();
+      return result.entry;
+    } catch (error) {
+      toast({ tone: "error", title: "Could not save draft", text: error.message });
+      return null;
+    }
+  }
+
+  async function scheduleEmailDraft() {
+    const when = els.emailScheduleAt?.value?.trim() ?? "";
+    if (!when) {
+      toast({ tone: "error", title: "Choose a send time", text: "Pick a date and time first." });
+      return;
+    }
+    const at = new Date(when);
+    if (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()) {
+      toast({ tone: "error", title: "Choose a future time", text: "The send time must be in the future." });
+      return;
+    }
+    const entry = await saveEmailDraft();
+    if (!entry?.id) return;
+    try {
+      await api(`/api/email/library/${encodeURIComponent(entry.id)}/schedule`, { method: "POST", body: { scheduleAt: at.toISOString() } });
+      toast({ tone: "success", title: "Plan scheduled", text: formatEmailWhen(at.toISOString()) });
+      closeEmailComposer();
+      await renderEmailScreen();
+    } catch (error) {
+      toast({ tone: "error", title: "Could not schedule", text: error.message });
+    }
+  }
+
+  async function uploadEmailAudience(file) {
+    if (!file) return;
+    if (els.emailUploadResult) els.emailUploadResult.textContent = `Reading ${file.name}…`;
+    try {
+      const response = await fetch("/api/email/audience/upload", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": file.type || "application/octet-stream", "x-filename": file.name },
+        body: file,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error?.message ?? data?.message ?? "Upload failed");
+      if (els.emailUploadResult) {
+        els.emailUploadResult.textContent = `${Number(data.imported ?? 0).toLocaleString()} new emails added${data.duplicates ? ` · ${Number(data.duplicates).toLocaleString()} duplicates skipped` : ""}${data.warning ? ` · ${data.warning}` : ""}`;
+      }
+      toast({ tone: "success", title: "Audience updated", text: `${Number(data.contacts ?? 0).toLocaleString()} contacts in this workspace.` });
+      await renderEmailScreen();
+    } catch (error) {
+      if (els.emailUploadResult) els.emailUploadResult.textContent = error.message;
+      toast({ tone: "error", title: "Upload failed", text: error.message });
+    }
+  }
+
+  async function uploadPastedAudience() {
+    const text = els.emailPasteText?.value?.trim() ?? "";
+    if (!text) return;
+    if (els.emailUploadResult) els.emailUploadResult.textContent = "Reading pasted emails…";
+    try {
+      const data = await api("/api/email/audience/paste", { method: "POST", body: { text } });
+      if (els.emailUploadResult) els.emailUploadResult.textContent = `${Number(data.imported ?? 0).toLocaleString()} new emails added`;
+      if (els.emailPastePanel) els.emailPastePanel.hidden = true;
+      toast({ tone: "success", title: "Audience updated", text: `${Number(data.contacts ?? 0).toLocaleString()} contacts in this workspace.` });
+      await renderEmailScreen();
+    } catch (error) {
+      if (els.emailUploadResult) els.emailUploadResult.textContent = error.message;
+      toast({ tone: "error", title: "Upload failed", text: error.message });
+    }
   }
 
   function renderActiveScreen() {
@@ -3469,13 +3615,38 @@
       navItems: $$(".nav-item"),
       navEmailBadge: $("#navEmailBadge"),
       emailProgramSummary: $("#emailProgramSummary"),
-      emailLibraryPanel: $("#emailLibraryPanel"),
-      emailScheduledPanel: $("#emailScheduledPanel"),
-      emailAutomationPanel: $("#emailAutomationPanel"),
-      emailLibraryList: $("#emailLibraryList"),
-      emailScheduledList: $("#emailScheduledList"),
+      emailAudiencePanel: $("#emailAudiencePanel"),
+      emailCampaignsPanel: $("#emailCampaignsPanel"),
+      emailAdvancedPanel: $("#emailAdvancedPanel"),
+      emailAdvancedBtn: $("#emailAdvancedBtn"),
+      emailWorkspaceStatus: $("#emailWorkspaceStatus"),
+      emailAudienceCount: $("#emailAudienceCount"),
+      emailAudienceTotal: $("#emailAudienceTotal"),
+      emailAudienceDetail: $("#emailAudienceDetail"),
+      emailUploadZone: $("#emailUploadZone"),
+      emailFileInput: $("#emailFileInput"),
+      emailChooseBtn: $("#emailChooseBtn"),
+      emailPasteToggle: $("#emailPasteToggle"),
+      emailPastePanel: $("#emailPastePanel"),
+      emailPasteText: $("#emailPasteText"),
+      emailPasteBtn: $("#emailPasteBtn"),
+      emailUploadResult: $("#emailUploadResult"),
+      emailNewBtn: $("#emailNewBtn"),
+      emailComposerForm: $("#emailComposerForm"),
+      emailCancelCompose: $("#emailCancelCompose"),
+      emailComposerAudience: $("#emailComposerAudience"),
+      emailComposerHint: $("#emailComposerHint"),
+      emailSubject: $("#emailSubject"),
+      emailMessage: $("#emailMessage"),
+      emailScheduleAt: $("#emailScheduleAt"),
+      emailSaveDraft: $("#emailSaveDraft"),
+      emailScheduleBtn: $("#emailScheduleBtn"),
+      emailDraftsList: $("#emailDraftsList"),
+      emailDraftsCount: $("#emailDraftsCount"),
+      emailPlansList: $("#emailPlansList"),
+      emailPlansCount: $("#emailPlansCount"),
+      emailProgramSummary: $("#emailProgramSummary"),
       emailAutomationList: $("#emailAutomationList"),
-      emailLibraryForm: $("#emailLibraryForm"),
     });
   }
 
@@ -3518,61 +3689,82 @@
     for (const button of $$("[data-email-tab]")) {
       button.addEventListener("click", () => setEmailTab(button.dataset.emailTab));
     }
-    els.emailLibraryForm?.addEventListener("submit", (event) => {
+    els.emailChooseBtn?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      els.emailFileInput?.click();
+    });
+    els.emailUploadZone?.addEventListener("click", (event) => {
+      if (event.target.closest("button, input")) return;
+      els.emailFileInput?.click();
+    });
+    els.emailUploadZone?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        els.emailFileInput?.click();
+      }
+    });
+    els.emailFileInput?.addEventListener("change", () => {
+      const file = els.emailFileInput.files?.[0];
+      if (file) void uploadEmailAudience(file);
+      els.emailFileInput.value = "";
+    });
+    els.emailUploadZone?.addEventListener("dragover", (event) => {
       event.preventDefault();
-      const kind = $("#emailKind")?.value ?? "broadcast";
-      const brevoMode = $("#emailBrevoMode")?.value === "campaign" ? "campaign" : "transactional";
-      const subject = $("#emailSubject")?.value?.trim() ?? "";
-      const htmlContent = $("#emailHtml")?.value ?? "";
-      const scheduleAtRaw = $("#emailScheduleAt")?.value?.trim() ?? "";
-      const scheduleAt = scheduleAtRaw ? new Date(scheduleAtRaw).toISOString() : undefined;
-      const listRaw = $("#emailListIds")?.value?.trim() ?? "";
-      const listIds = listRaw
-        ? listRaw.split(",").map((part) => Number(part.trim())).filter((id) => Number.isFinite(id) && id > 0)
-        : [];
-      void api("/api/email/library", {
-        method: "POST",
-        body: {
-          kind,
-          brevoMode,
-          subject,
-          htmlContent,
-          scheduleAt,
-          recipients: listIds.length ? { listIds } : undefined,
-        },
-      })
-        .then(async (result) => {
-          toast({ tone: "success", title: "Saved to library", text: result.entry?.subject ?? subject });
-          if (scheduleAt && result.entry?.id) {
-            await api(`/api/email/library/${encodeURIComponent(result.entry.id)}/schedule`, {
-              method: "POST",
-              body: { scheduleAt },
-            });
-          }
-          await renderEmailScreen();
-        })
-        .catch((error) => toast({ tone: "error", title: "Could not save email", text: error.message }));
+      els.emailUploadZone.classList.add("is-dragging");
+    });
+    els.emailUploadZone?.addEventListener("dragleave", () => els.emailUploadZone.classList.remove("is-dragging"));
+    els.emailUploadZone?.addEventListener("drop", (event) => {
+      event.preventDefault();
+      els.emailUploadZone.classList.remove("is-dragging");
+      const file = event.dataTransfer?.files?.[0];
+      if (file) void uploadEmailAudience(file);
+    });
+    els.emailPasteToggle?.addEventListener("click", () => {
+      if (els.emailPastePanel) els.emailPastePanel.hidden = !els.emailPastePanel.hidden;
+    });
+    els.emailPasteBtn?.addEventListener("click", () => void uploadPastedAudience());
+    els.emailNewBtn?.addEventListener("click", () => openEmailComposer(null));
+    els.emailCancelCompose?.addEventListener("click", closeEmailComposer);
+    els.emailComposerForm?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void saveEmailDraft();
+    });
+    els.emailScheduleBtn?.addEventListener("click", () => void scheduleEmailDraft());
+    els.emailAdvancedBtn?.addEventListener("click", () => {
+      if (els.emailAdvancedPanel) els.emailAdvancedPanel.hidden = !els.emailAdvancedPanel.hidden;
     });
     document.addEventListener("click", (event) => {
-      const scheduleBtn = event.target.closest("[data-email-schedule]");
+      const editBtn = event.target.closest("[data-email-edit]");
+      if (editBtn) {
+        const entry = state.emailLibrary.find((row) => row.id === editBtn.getAttribute("data-email-edit"));
+        if (entry) openEmailComposer(entry);
+      }
+      const scheduleBtn = event.target.closest("[data-email-open-schedule]");
       if (scheduleBtn) {
-        const id = scheduleBtn.getAttribute("data-email-schedule");
-        const when = window.prompt("Schedule at (local datetime)", "");
-        if (!when) return;
-        const scheduleAt = new Date(when).toISOString();
-        void api(`/api/email/library/${encodeURIComponent(id)}/schedule`, { method: "POST", body: { scheduleAt } })
-          .then(() => {
-            toast({ tone: "success", title: "Scheduled", text: "Brevo job queued." });
-            void renderEmailScreen();
-          })
-          .catch((err) => toast({ tone: "error", title: "Schedule failed", text: err.message }));
+        const entry = state.emailLibrary.find((row) => row.id === scheduleBtn.getAttribute("data-email-open-schedule"));
+        if (entry) {
+          openEmailComposer(entry);
+          if (els.emailScheduleAt && !els.emailScheduleAt.value) {
+            const soon = new Date(Date.now() + 60 * 60 * 1000);
+            els.emailScheduleAt.value = new Date(soon.getTime() - soon.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+          }
+        }
+      }
+      const deleteBtn = event.target.closest("[data-email-delete]");
+      if (deleteBtn) {
+        const id = deleteBtn.getAttribute("data-email-delete");
+        if (id && window.confirm("Delete this draft?")) {
+          void api(`/api/email/library/${encodeURIComponent(id)}`, { method: "DELETE" })
+            .then(() => renderEmailScreen())
+            .catch((error) => toast({ tone: "error", title: "Could not delete draft", text: error.message }));
+        }
       }
       const cancelBtn = event.target.closest("[data-cancel-job]");
       if (cancelBtn && state.screen === "email") {
         const id = cancelBtn.getAttribute("data-cancel-job");
         void api(`/api/queue/${encodeURIComponent(id)}/cancel`, { method: "POST", body: {} })
           .then(() => renderEmailScreen())
-          .catch((err) => toast({ tone: "error", title: "Cancel failed", text: err.message }));
+          .catch((error) => toast({ tone: "error", title: "Cancel failed", text: error.message }));
       }
     });
     els.newPostBtn?.addEventListener("click", () => setScreen("compose"));

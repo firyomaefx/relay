@@ -245,6 +245,41 @@ export class BrevoAdapter implements PlatformAdapter {
     }
   }
 
+  async createEmailList(ctx: AdapterContext, name: string): Promise<{ id: number; name: string }> {
+    if (!this.isLive(ctx)) return { id: 9000, name };
+    const key = apiKey(ctx);
+    const body = await providerFetch(ctx, "Brevo create list", `${API_BASE}/contacts/lists`, {
+      method: "POST",
+      headers: headers(key),
+      body: JSON.stringify({ name: name.slice(0, 120) }),
+    });
+    const object = asObject(body) ?? {};
+    const id = getNumber(object, "id");
+    if (!id) throw new RelayError("Brevo did not return a list id", "brevo_list_create_failed");
+    return { id, name: getString(object, "name") ?? name };
+  }
+
+  async importEmailContacts(ctx: AdapterContext, listId: number, emails: string[]): Promise<{ imported: number }> {
+    if (!this.isLive(ctx)) return { imported: emails.length };
+    const key = apiKey(ctx);
+    let imported = 0;
+    for (let offset = 0; offset < emails.length; offset += 500) {
+      const batch = emails.slice(offset, offset + 500);
+      await providerFetch(ctx, "Brevo import contacts", `${API_BASE}/contacts/import`, {
+        method: "POST",
+        headers: headers(key),
+        body: JSON.stringify({
+          listIds: [listId],
+          fileBody: `email\n${batch.join("\n")}`,
+          updateExistingContacts: true,
+          emptyContactsAttributes: false,
+        }),
+      });
+      imported += batch.length;
+    }
+    return { imported };
+  }
+
   async listEmailLists(ctx: AdapterContext): Promise<Array<{ id: number; name: string }>> {
     if (!this.isLive(ctx)) {
       return [

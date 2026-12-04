@@ -13,6 +13,10 @@ import {
   errorMessage,
   isPlatformId,
   RelayError,
+  DEFAULT_EMAIL_AUDIENCE_LIMITS,
+  EmailAudienceStore,
+  parseEmailAudienceFile,
+  parseEmailAudiencePaste,
   type PlatformId,
   type PostRecord,
   type RelayService,
@@ -83,6 +87,19 @@ import {
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_MEDIA_JSON_BYTES = 90 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
+const MAX_EMAIL_AUDIENCE_BYTES = 10 * 1024 * 1024;
+
+const emailAudienceStores = new Map<string, EmailAudienceStore>();
+
+function emailAudienceFor(relay: RelayService): EmailAudienceStore {
+  const key = path.resolve(relay.dataDir);
+  let store = emailAudienceStores.get(key);
+  if (!store) {
+    store = EmailAudienceStore.open(key);
+    emailAudienceStores.set(key, store);
+  }
+  return store;
+}
 
 /** Local console posts created after this point are settled against the owner ledger. */
 const CONSOLE_BILLING_SINCE = "2026-11-11T14:20:00.000Z";
@@ -1624,6 +1641,54 @@ async function handleApi(
   }
 
   if (resource === "email") {
+    if (segments.length === 3 && segments[2] === "workspace" && method === "GET") {
+      const store = emailAudienceFor(relay);
+      const [library, jobs, sender] = await Promise.all([
+        relay.listEmailLibrary(),
+        relay.listEmailScheduledJobs(),
+        relay.emailSenderStatus(),
+      ]);
+      const scheduledIds = new Set(
+        jobs
+          .map((job) => job.draft.options?.brevo?.emailLibraryId)
+          .filter((id): id is string => typeof id === "string" && id.length > 0),
+      );
+      const drafts = library.filter((entry) => !scheduledIds.has(entry.id));
+      const latest = store.latestImport();
+      sendJson(res, 200, {
+        audience: {
+          count: store.count(),
+          brevoListId: latest && typeof latest.brevo_list_id === "number" ? latest.brevo_list_id : null,
+          brevoConnected: sender.connected,
+          lastImportAt: latest && typeof latest.completed_at === "string" ? latest.completed_at : null,
+          lastImported: latest && typeof latest.imported === "number" ? latest.imported : 0,
+        },
+        drafts,
+        plans: jobs.map((job) => ({
+          id: job.id,
+          status: job.status,
+          scheduleAt: job.scheduleAt,
+          subject: job.draft.options?.brevo?.brevoSubject ?? job.draft.text ?? "Email",
+          audienceCount: store.count(),
+        })),
+        sender,
+        program: await relay.getEmailProgram(),
+      });
+      return;
+    }
+    if (segments.length === 4 && segments[2] === "audience" && segments[3] === "upload" && method === "POST") {
+      await handleEmailAudienceUpload(req, res, relay, "file");
+      return;
+    }
+    if (segments.length === 4 && segments[2] === "audience" && segments[3] === "paste" && method === "POST") {
+      await handleEmailAudienceUpload(req, res, relay, "paste");
+      return;
+    }
+    if (segments.length === 4 && segments[2] === "audience" && segments[3] === "contacts" && method === "GET") {
+      const store = emailAudienceFor(relay);
+      sendJson(res, 200, { contacts: store.listContacts(url.searchParams.get("q") ?? "", Number(url.searchParams.get("limit") ?? "50")) });
+      return;
+    }
     if (segments.length === 3 && segments[2] === "program" && method === "GET") {
       sendJson(res, 200, await relay.getEmailProgram());
       return;
@@ -1721,6 +1786,68 @@ async function handleCreatePost(req: IncomingMessage, res: ServerResponse, relay
   // Validation failures are a domain outcome, not a transport error: the client
   // renders `report.issues` and `results` directly. Only malformed JSON is a 400.
   sendJson(res, 200, result);
+}
+
+async function handleEmailAudienceUpload(
+  req: IncomingMessage,
+  res: ServerResponse,
+  relay: RelayService,
+  mode: "file" | "paste",
+): Promise<void> {
+  const store = emailAudienceFor(relay);
+  const limits = DEFAULT_EMAIL_AUDIENCE_LIMITS;
+  let filename = mode === "paste" ? "Pasted emails" : "upload";
+  let importId = "";
+  try {
+    let parsed: { contacts: Array<{ email: string; name?: string }>; totalRows: number; kind: "csv" | "tsv" | "txt" | "xlsx" | "xls" | "pdf" | "paste" };
+    if (mode === "file") {
+      const headerName = req.headers["x-filename"];
+      filename = path.basename(typeof headerName === "string" && headerName.trim() ? headerName.trim() : "upload").slice(0, 200);
+      const buffer = await readRawBody(req, MAX_EMAIL_AUDIENCE_BYTES);
+      if (!buffer.length) throw new RelayError("Choose a file to upload.", "email_audience_file_required", undefined, 400);
+      importId = store.startImport("csv", filename);
+      const result = await parseEmailAudienceFile(buffer, filename, limits);
+      parsed = { ...result, kind: result.kind };
+    } else {
+      const body = asRecord(await readJsonBody(req, MAX_JSON_BYTES));
+      const text = typeof body.text === "string" ? body.text : "";
+      if (!text.trim()) throw new RelayError("Paste some email addresses first.", "email_audience_text_required", undefined, 400);
+      importId = store.startImport("paste", filename);
+      parsed = { ...parseEmailAudiencePaste(text, limits), kind: "paste" };
+    }
+    if (store.count() + parsed.contacts.length > limits.maxContacts) {
+      throw new RelayError(`This workspace can hold up to ${limits.maxContacts.toLocaleString()} contacts.`, "email_audience_contact_limit", undefined, 413);
+    }
+    if (!parsed.contacts.length) {
+      throw new RelayError("No email addresses were found in that file.", "email_audience_no_emails", undefined, 422);
+    }
+    const result = store.completeImport({
+      id: importId,
+      totalRows: parsed.totalRows,
+      contacts: parsed.contacts,
+      invalid: 0,
+      brevoListId: null,
+    });
+    const allEmails = store.contactsForBrevo();
+    const sync = await relay.syncEmailAudience(`Relay audience ${new Date().toISOString().slice(0, 10)}`, allEmails);
+    if (sync.listId) store.setImportBrevoList(importId, sync.listId);
+    sendJson(res, 200, {
+      ok: true,
+      importId,
+      imported: result.imported,
+      duplicates: result.duplicates,
+      invalid: 0,
+      totalRows: parsed.totalRows,
+      contacts: store.count(),
+      brevoListId: sync.listId,
+      warning: sync.error,
+    });
+  } catch (error) {
+    if (importId) {
+      store.failImport(importId, error instanceof RelayError ? error.code : "email_audience_failed", errorMessage(error));
+    }
+    throw error;
+  }
 }
 
 async function handleMediaUpload(req: IncomingMessage, res: ServerResponse, relay: RelayService): Promise<void> {
@@ -2191,6 +2318,8 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
           await active.stopScheduler();
           await active.close();
         }
+        for (const store of emailAudienceStores.values()) store.close();
+        emailAudienceStores.clear();
         if (tenantSchedulerTimer) {
           clearInterval(tenantSchedulerTimer);
           tenantSchedulerTimer = undefined;

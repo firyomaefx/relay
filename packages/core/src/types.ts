@@ -696,6 +696,10 @@ export interface PlatformAdapter {
   updatePost?(ctx: AdapterContext, postId: string, input: UpdatePostInput): Promise<UpdatePostResult>;
   /** Cancel a provider-native scheduled send (Brevo transactional batch or scheduled campaign). */
   cancelScheduled?(ctx: AdapterContext, ref: BrevoProviderRef): Promise<void>;
+  /** Create a contact list for an uploaded email audience (Brevo). */
+  createEmailList?(ctx: AdapterContext, name: string): Promise<{ id: number; name: string }>;
+  /** Import email addresses into a contact list (Brevo). */
+  importEmailContacts?(ctx: AdapterContext, listId: number, emails: string[]): Promise<{ imported: number }>;
   /** Read-only: list contact lists for campaign targeting (Brevo). */
   listEmailLists?(ctx: AdapterContext): Promise<Array<{ id: number; name: string }>>;
   /** Read-only: campaign status snapshot (Brevo). */
