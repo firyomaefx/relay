@@ -2302,7 +2302,7 @@
             <div class="home-perf-platform" data-tone="warn">
               <span>${escapeHtml(row.label)}</span>
               <strong>${escapeHtml(row.message || "Reconnect to see insights")}</strong>
-              <button class="link-btn" type="button" data-goto="accounts">Reconnect</button>
+              <button class="link-btn" type="button" data-connect="${escapeAttr(row.platform)}">Reconnect</button>
             </div>`).join("");
         }
       } else {
