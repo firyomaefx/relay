@@ -2189,7 +2189,8 @@ async function handleLogin(req, res, deps) {
 async function handleAuthCallback(req, res, platformSegment, url, deps, relay, options = {}) {
     const logAuth = async (message) => {
         try {
-            await appendFile(path.join(process.cwd(), ".data", "auth-debug.log"), `${new Date().toISOString()} ${message}\n`);
+            await mkdir(relay.dataDir, { recursive: true });
+            await appendFile(path.join(relay.dataDir, "auth-debug.log"), `${new Date().toISOString()} ${message}\n`);
         }
         catch {
             // Debug logging must never break the callback.
@@ -2204,16 +2205,46 @@ async function handleAuthCallback(req, res, platformSegment, url, deps, relay, o
         redirect(res, `${loginBase}?error=unknown_platform`);
         return;
     }
+    const state = url.searchParams.get("state");
     const providerError = url.searchParams.get("error");
     if (providerError) {
         const description = url.searchParams.get("error_description") ?? providerError;
+        await logAuth(`provider_error platform=${platform} code=${providerError.slice(0, 80)} description=${description.slice(0, 500)}`);
+        const mapped = state && deps.cloudAdmin ? (() => {
+            try {
+                return deps.cloudAdmin.store.consumeOauthState(state);
+            }
+            catch {
+                return null;
+            }
+        })() : null;
+        recordConnectEvent(deps, req, {
+            customerId: mapped?.customerId ?? null,
+            platform,
+            stage: "callback_error",
+            errorCode: `provider:${providerError}`.slice(0, 120),
+        });
         const param = options.loginReturn ? "oauth_error" : "error";
         redirect(res, `${loginBase}?${param}=${encodeURIComponent(description)}`);
         return;
     }
     const code = url.searchParams.get("code");
-    const state = url.searchParams.get("state");
     if (!code || !state) {
+        await logAuth(`missing_code_or_state platform=${platform} code=${Boolean(code)} state=${Boolean(state)}`);
+        const mapped = state && deps.cloudAdmin ? (() => {
+            try {
+                return deps.cloudAdmin.store.consumeOauthState(state);
+            }
+            catch {
+                return null;
+            }
+        })() : null;
+        recordConnectEvent(deps, req, {
+            customerId: mapped?.customerId ?? null,
+            platform,
+            stage: "callback_error",
+            errorCode: "oauth_missing_code_state",
+        });
         const param = options.loginReturn ? "oauth_error" : "error";
         redirect(res, `${loginBase}?${param}=${encodeURIComponent("The provider did not return a code and state. Start the sign-in again.")}`);
         return;
@@ -2233,7 +2264,21 @@ async function handleAuthCallback(req, res, platformSegment, url, deps, relay, o
     }
     catch (error) {
         await logAuth(`error platform=${platform} message=${errorMessage(error)} stack=${error?.stack ?? ""}`);
-        recordConnectEvent(deps, req, { platform, stage: "callback_error", errorCode: "oauth_callback_failed" });
+        const failureCode = error instanceof RelayError ? error.code : "oauth_callback_failed";
+        const mapped = state && deps.cloudAdmin ? (() => {
+            try {
+                return deps.cloudAdmin.store.consumeOauthState(state);
+            }
+            catch {
+                return null;
+            }
+        })() : null;
+        recordConnectEvent(deps, req, {
+            customerId: mapped?.customerId ?? null,
+            platform,
+            stage: "callback_error",
+            errorCode: `callback:${failureCode}`.slice(0, 120),
+        });
         if (deps.cloudAdmin) {
             try {
                 deps.cloudAdmin.store.deleteOauthState(state);
