@@ -2398,6 +2398,12 @@
       setScreen("settings");
       return;
     }
+    const connectButton = document.querySelector(`[data-connect="${platform}"]`);
+    if (connectButton) {
+      connectButton.dataset.idleLabel = connectButton.textContent.trim();
+      connectButton.disabled = true;
+      connectButton.textContent = "Connecting…";
+    }
     try {
       const result = await api(`/api/connect/${platform}`, { method: "POST", body: options });
       if (result.mode === "redirect") {
@@ -2413,6 +2419,10 @@
       });
       await refreshAll();
     } catch (error) {
+      if (connectButton) {
+        connectButton.disabled = false;
+        connectButton.textContent = connectButton.dataset.idleLabel || "Try again";
+      }
       toast({ tone: "error", title: "Sign-in failed", text: error.message });
     }
   }
@@ -3291,6 +3301,7 @@
       void loadCreditBalance(true);
     }
     else if (name === "accounts") renderAccounts();
+    if (name === "accounts") syncConnectBanner();
     else if (name === "settings") {
       renderSettings();
       void loadProfile();
@@ -3393,6 +3404,51 @@
     window.location.replace(state.session?.role === "operator" ? "/admin" : "/login");
   }
 
+  const IN_APP_BROWSERS = [
+    [/Telegram/i, "Telegram"],
+    [/Instagram/i, "Instagram"],
+    [/FBAN|FBAV|FB_IAB|FB4A/i, "Facebook"],
+    [/LinkedInApp/i, "LinkedIn"],
+    [/Line\//i, "LINE"],
+    [/WhatsApp/i, "WhatsApp"],
+    [/Twitter/i, "X"],
+    [/MicroMessenger/i, "WeChat"],
+    [/Snapchat/i, "Snapchat"],
+  ];
+
+  function detectInAppBrowser() {
+    const ua = navigator.userAgent || "";
+    for (const [pattern, name] of IN_APP_BROWSERS) if (pattern.test(ua)) return name;
+    return "";
+  }
+
+  function syncConnectBanner() {
+    if (!els.inAppBanner) return;
+    const inApp = detectInAppBrowser();
+    const dismissed = sessionStorage.getItem("relayInAppDismissed") === "1";
+    els.inAppBanner.hidden = !inApp || dismissed;
+    if (inApp && els.inAppBannerText) {
+      els.inAppBannerText.textContent = `This ${inApp} in-app browser can block social sign-in. Copy this link and open it in Safari or Chrome.`;
+    }
+  }
+
+  function showConnectStatus(tone, title, text) {
+    if (!els.connectStatus) return;
+    els.connectStatus.hidden = false;
+    els.connectStatus.dataset.tone = tone;
+    els.connectStatus.innerHTML = `<strong>${escapeHtml(title)}</strong><span>${escapeHtml(text)}</span>`;
+  }
+
+  function highlightPlatformCard(platform) {
+    requestAnimationFrame(() => {
+      const card = document.querySelector(`.account-card[data-platform="${platform}"]`);
+      if (!card) return;
+      card.classList.add("just-connected");
+      card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      setTimeout(() => card.classList.remove("just-connected"), 4000);
+    });
+  }
+
   function handleAuthQuery() {
     const params = new URLSearchParams(window.location.search);
     const connected = params.get("connected");
@@ -3401,11 +3457,14 @@
       const meta = PLATFORM_META[connected];
       if (availablePlatforms().includes(connected)) state.selected.add(connected);
       toast({ tone: "success", title: `Connected ${meta?.name ?? connected}`, text: "Account linked. You can publish to this platform now." });
-      setComposeMode(state.role === "customer" ? "simple" : state.composeMode);
-      setScreen("compose");
+      setScreen("accounts");
+      showConnectStatus("success", `${meta?.name ?? connected} connected`, "You can write a post now, or connect another platform.");
+      highlightPlatformCard(connected);
     }
     if (error) {
       toast({ tone: "error", title: "Sign-in failed", text: error });
+      setScreen("accounts");
+      showConnectStatus("error", "Sign-in did not complete", error);
     }
     if (connected || error) {
       const params = new URLSearchParams(window.location.search);
@@ -3531,6 +3590,13 @@
       historyList: $("#historyList"),
       historyCount: $("#historyCount"),
       accountsGrid: $("#accountsGrid"),
+      connectStatus: $("#connectStatus"),
+      inAppBanner: $("#inAppBanner"),
+      inAppBannerText: $("#inAppBannerText"),
+      inAppCopyBtn: $("#inAppCopyBtn"),
+      inAppDismissBtn: $("#inAppDismissBtn"),
+      connectHelpToggle: $("#connectHelpToggle"),
+      connectHelpPanel: $("#connectHelpPanel"),
       accountsNote: $("#accountsNote"),
       dashActions: $("#dashActions"),
       dashStreak: $("#dashStreak"),
@@ -4187,6 +4253,24 @@
     els.copyMcpAuthBtn.addEventListener("click", () => void copyMcpAuthConfig());
     els.copyTiktokWebBtn.addEventListener("click", () => void copyTiktokWebConfig());
 
+    els.inAppCopyBtn?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        toast({ tone: "success", title: "Link copied", text: "Open it in Safari or Chrome to finish signing in." });
+      } catch {
+        window.prompt("Copy this link and open it in Safari or Chrome:", window.location.href);
+      }
+    });
+    els.inAppDismissBtn?.addEventListener("click", () => {
+      sessionStorage.setItem("relayInAppDismissed", "1");
+      if (els.inAppBanner) els.inAppBanner.hidden = true;
+    });
+    els.connectHelpToggle?.addEventListener("click", () => {
+      if (!els.connectHelpPanel) return;
+      const open = els.connectHelpPanel.hidden;
+      els.connectHelpPanel.hidden = !open;
+      els.connectHelpToggle.setAttribute("aria-expanded", String(open));
+    });
     els.logoutBtn.addEventListener("click", () => void logout());
     els.topbarLogoutBtn?.addEventListener("click", () => void logout());
     els.settingsLogoutBtn.addEventListener("click", () => void logout());
