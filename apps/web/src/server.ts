@@ -188,6 +188,51 @@ function openRegistrationEnabled(env: NodeJS.ProcessEnv = process.env): boolean 
 
 const registrationAttempts = new Map<string, number[]>();
 
+const CONNECT_INAPP_PATTERNS: Array<[RegExp, string]> = [
+  [/Telegram/i, "telegram"],
+  [/Instagram/i, "instagram"],
+  [/FBAN|FBAV|FB_IAB|FB4A/i, "facebook"],
+  [/LinkedInApp/i, "linkedin"],
+  [/Line\//i, "line"],
+  [/WhatsApp/i, "whatsapp"],
+  [/Twitter/i, "x"],
+  [/MicroMessenger/i, "wechat"],
+  [/Snapchat/i, "snapchat"],
+];
+
+export function classifyConnectDevice(userAgent: string): string {
+  const ua = userAgent || "";
+  for (const [pattern, name] of CONNECT_INAPP_PATTERNS) {
+    if (pattern.test(ua)) return `inapp:${name}`;
+  }
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    if (/CriOS/i.test(ua)) return "ios-chrome";
+    if (/Safari/i.test(ua) && !/FxiOS|EdgiOS|OPiOS/i.test(ua)) return "ios-safari";
+    return "ios-other";
+  }
+  if (/Android/i.test(ua)) {
+    if (/SamsungBrowser/i.test(ua)) return "android-samsung";
+    if (/Chrome|CriOS/i.test(ua)) return "android-chrome";
+    return "android-other";
+  }
+  return /Windows|Macintosh|Linux|X11/i.test(ua) ? "desktop" : "unknown";
+}
+
+function recordConnectEvent(
+  deps: HandlerDeps,
+  req: IncomingMessage,
+  input: { customerId?: string | null; platform: string; stage: "start" | "callback_success" | "callback_error" | "callback_session_lost"; errorCode?: string | null },
+): void {
+  try {
+    deps.cloudAdmin?.store.recordConnectEvent({
+      ...input,
+      deviceClass: classifyConnectDevice(String(req.headers["user-agent"] ?? "")),
+    });
+  } catch {
+    // Telemetry must never break the connection flow.
+  }
+}
+
 function registrationClientKey(req: IncomingMessage): string {
   const forwarded = req.headers["cf-connecting-ip"];
   const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
@@ -484,12 +529,31 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
   // The OAuth provider redirects the browser here; the signed state parameter is
   // the protection, so this route stays reachable without a console session.
   if (isGet && segments.length === 3 && segments[0] === "auth" && segments[1] === "callback") {
+    const platformSegment = segments[2] ?? "";
+    const callbackState = url.searchParams.get("state") ?? "";
     const relay = requestSession ? await relayForSession(requestSession, deps) : null;
     if (!relay) {
-      redirect(res, "/login");
+      // An app switch can drop the customer cookie. The cloud-side state
+      // mapping is a single-use, customer-bound recovery path for that case.
+      let recovered: RelayService | null = null;
+      try {
+        const mapped = callbackState && deps.cloudAdmin ? deps.cloudAdmin.store.consumeOauthState(callbackState) : null;
+        if (mapped && mapped.platform === platformSegment && deps.cloudAdmin && deps.tenantManager) {
+          const customer = deps.cloudAdmin.store.getCustomer(mapped.customerId);
+          if (customer) recovered = await deps.tenantManager.get(customer);
+        }
+      } catch {
+        recovered = null;
+      }
+      if (!recovered) {
+        recordConnectEvent(deps, req, { platform: platformSegment || "unknown", stage: "callback_session_lost" });
+        redirect(res, `/login?oauth_session_lost=${encodeURIComponent(platformSegment || "provider")}`);
+        return;
+      }
+      await handleAuthCallback(req, res, platformSegment, url, deps, recovered, { loginReturn: true });
       return;
     }
-    await handleAuthCallback(res, segments[2], url, deps, relay);
+    await handleAuthCallback(req, res, segments[2], url, deps, relay);
     return;
   }
 
@@ -1590,6 +1654,22 @@ async function handleApi(
       ...(label ? { label } : {}),
       ...(accountId ? { accountId } : {}),
     });
+    if (result.mode === "redirect") {
+      recordConnectEvent(deps, req, {
+        customerId: session.kind === "customer" ? session.customer.id : null,
+        platform,
+        stage: "start",
+      });
+      // Keep a cloud-side mapping so a mobile browser that loses its customer
+      // cookie during an app switch can still finish this state safely.
+      if (session.kind === "customer" && deps.cloudAdmin) {
+        try {
+          deps.cloudAdmin.store.saveOauthState(result.state, session.customer.id, platform);
+        } catch {
+          // The tenant-side state remains authoritative.
+        }
+      }
+    }
     sendJson(res, 200, result);
     return;
   }
@@ -2102,11 +2182,13 @@ async function handleLogin(req: IncomingMessage, res: ServerResponse, deps: Hand
 }
 
 async function handleAuthCallback(
+  req: IncomingMessage,
   res: ServerResponse,
   platformSegment: string,
   url: URL,
   deps: HandlerDeps,
   relay: RelayService,
+  options: { loginReturn?: boolean } = {},
 ): Promise<void> {
   const logAuth = async (message: string): Promise<void> => {
     try {
@@ -2115,24 +2197,27 @@ async function handleAuthCallback(
       // Debug logging must never break the callback.
     }
   };
+  const loginBase = options.loginReturn ? "/login" : "/";
   let platform: PlatformId;
   try {
     platform = requirePlatform(platformSegment);
   } catch {
-    redirect(res, "/?error=unknown_platform");
+    redirect(res, `${loginBase}?error=unknown_platform`);
     return;
   }
 
   const providerError = url.searchParams.get("error");
   if (providerError) {
     const description = url.searchParams.get("error_description") ?? providerError;
-    redirect(res, `/?error=${encodeURIComponent(description)}`);
+    const param = options.loginReturn ? "oauth_error" : "error";
+    redirect(res, `${loginBase}?${param}=${encodeURIComponent(description)}`);
     return;
   }
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   if (!code || !state) {
-    redirect(res, `/?error=${encodeURIComponent("The provider did not return a code and state. Start the sign-in again.")}`);
+    const param = options.loginReturn ? "oauth_error" : "error";
+    redirect(res, `${loginBase}?${param}=${encodeURIComponent("The provider did not return a code and state. Start the sign-in again.")}`);
     return;
   }
 
@@ -2140,10 +2225,19 @@ async function handleAuthCallback(
     await logAuth(`start platform=${platform} code=${Boolean(code)} state=${state.slice(0, 6)}`);
     await relay.completeConnect(platform, { code, state });
     await logAuth(`success platform=${platform}`);
-    redirect(res, `/?connected=${platform}`);
+    recordConnectEvent(deps, req, { platform, stage: "callback_success" });
+    if (deps.cloudAdmin) {
+      try { deps.cloudAdmin.store.deleteOauthState(state); } catch { /* best effort */ }
+    }
+    redirect(res, options.loginReturn ? `/login?connected=${encodeURIComponent(platform)}` : `/?connected=${encodeURIComponent(platform)}`);
   } catch (error) {
     await logAuth(`error platform=${platform} message=${errorMessage(error)} stack=${(error as Error)?.stack ?? ""}`);
-    redirect(res, `/?error=${encodeURIComponent(errorMessage(error))}`);
+    recordConnectEvent(deps, req, { platform, stage: "callback_error", errorCode: "oauth_callback_failed" });
+    if (deps.cloudAdmin) {
+      try { deps.cloudAdmin.store.deleteOauthState(state); } catch { /* best effort */ }
+    }
+    const param = options.loginReturn ? "oauth_error" : "error";
+    redirect(res, `${loginBase}?${param}=${encodeURIComponent(errorMessage(error))}`);
   }
 }
 

@@ -4547,6 +4547,7 @@ code {
 .auth-form { gap: 14px; }
 .auth-label { color: var(--text-dim); font-size: 12px; font-weight: 500; margin-bottom: 6px; }
 .auth-error { color: var(--danger); font-size: 12px; }
+.auth-error[data-tone="success"] { color: #1f7a43; }
 .auth-form .primary-btn { width: 100%; margin-top: 2px; }
 
 /* Modal, toast */
@@ -6002,10 +6003,17 @@ body[data-role="customer"] .publish-panel{position:sticky;top:84px}
 
 @media (max-width: 560px) {
   .inapp-banner { flex-direction: column; align-items: stretch; }
-  .inapp-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .inapp-actions { display: grid; grid-template-columns: 1fr; }
   .inapp-actions .ghost-btn { min-height: 44px; justify-content: center; }
   .account-connect .connect-btn,
   .account-actions .ghost-btn { min-height: 46px; width: 100%; justify-content: center; }
   .connect-help-panel { padding: 14px; }
 }
 
+
+.account-mobile-note {
+  margin: 8px 0 0;
+  color: var(--text-mute);
+  font-size: 11px;
+  line-height: 1.45;
+}

@@ -37,6 +37,7 @@
       portal: "https://developers.facebook.com/apps/",
       portalLabel: "Open Meta app dashboard",
       scopes: "threads_basic · threads_content_publish · threads_manage_replies · threads_read_replies",
+      mobileNote: "The Threads app may open. Switch back to Safari or Chrome to finish.",
       videoExt: ["mp4", "mov"],
     },
     tiktok: {
@@ -51,6 +52,7 @@
       portal: "https://developers.tiktok.com/apps/",
       portalLabel: "Open TikTok developer portal",
       scopes: "user.info.basic · video.publish · video.upload",
+      mobileNote: "If TikTok opens, switch back to Safari or Chrome to finish.",
       videoExt: ["mp4", "mov", "webm", "m4v"],
     },
     youtube: {
@@ -65,6 +67,7 @@
       portal: "https://console.cloud.google.com/apis/library/youtube.googleapis.com",
       portalLabel: "Open Google Cloud console",
       scopes: "youtube.upload · youtube.readonly",
+      mobileNote: "Google requires Safari or Chrome. In-app browsers cannot sign in.",
       videoExt: ["mp4", "mov", "webm", "mkv"],
     },
     instagram: {
@@ -79,6 +82,7 @@
       portal: "https://developers.facebook.com/apps/",
       portalLabel: "Open Meta app dashboard",
       scopes: "instagram_business_basic · instagram_business_content_publish",
+      mobileNote: "If Instagram opens, switch back to Safari or Chrome to finish.",
       videoExt: ["mp4", "mov"],
     },
     linkedin: {
@@ -2338,6 +2342,7 @@
             <span>${escapeHtml(needsSetup ? "Set up LinkedIn app" : meta.connectLabel)}</span>
             ${ICONS.arrow}
           </button>
+          ${meta.mobileNote ? `<p class="account-mobile-note">${escapeHtml(meta.mobileNote)}</p>` : ""}
         </div>`;
 
     const credentialFoot = credential?.configured
@@ -2407,7 +2412,7 @@
     try {
       const result = await api(`/api/connect/${platform}`, { method: "POST", body: options });
       if (result.mode === "redirect") {
-        toast({ tone: "info", title: `Redirecting to ${PLATFORM_META[platform].name}`, text: "Complete the sign-in in the provider window." });
+        toast({ tone: "info", title: `Opening ${PLATFORM_META[platform].name}`, text: "You will return here when sign-in finishes." });
         window.location.assign(result.url);
         return;
       }
@@ -3429,7 +3434,7 @@
     try { dismissed = sessionStorage.getItem("relayInAppDismissed") === "1"; } catch { /* storage can be blocked in webviews */ }
     els.inAppBanner.hidden = !inApp || dismissed;
     if (inApp && els.inAppBannerText) {
-      els.inAppBannerText.textContent = `This ${inApp} in-app browser can block social sign-in. Copy this link and open it in Safari or Chrome.`;
+      els.inAppBannerText.textContent = `This ${inApp} in-app browser can block social sign-in. Open this page in Safari or Chrome.`;
     }
   }
 
@@ -3594,6 +3599,7 @@
       connectStatus: $("#connectStatus"),
       inAppBanner: $("#inAppBanner"),
       inAppBannerText: $("#inAppBannerText"),
+      inAppShareBtn: $("#inAppShareBtn"),
       inAppCopyBtn: $("#inAppCopyBtn"),
       inAppDismissBtn: $("#inAppDismissBtn"),
       connectHelpToggle: $("#connectHelpToggle"),
@@ -4254,6 +4260,20 @@
     els.copyMcpAuthBtn.addEventListener("click", () => void copyMcpAuthConfig());
     els.copyTiktokWebBtn.addEventListener("click", () => void copyTiktokWebConfig());
 
+    els.inAppShareBtn?.addEventListener("click", async () => {
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: "Relay Cloud", text: "Open this in Safari or Chrome to connect your account.", url: window.location.href });
+          return;
+        }
+        await navigator.clipboard.writeText(window.location.href);
+        toast({ tone: "success", title: "Link copied", text: "Open it in Safari or Chrome to finish signing in." });
+      } catch (error) {
+        if (error?.name !== "AbortError") {
+          toast({ tone: "info", title: "Share unavailable", text: "Use Copy link instead." });
+        }
+      }
+    });
     els.inAppCopyBtn?.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(window.location.href);

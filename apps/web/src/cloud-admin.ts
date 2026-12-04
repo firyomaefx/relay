@@ -152,6 +152,13 @@ export async function handleCloudAdmin(
       return;
     }
 
+    if (method === "GET" && resource === "connect-health") {
+      const days = Number(url.searchParams.get("days") ?? "7");
+      const rows = deps.store.connectHealth(Number.isFinite(days) ? days : 7);
+      send(res, 200, { days: Number.isFinite(days) ? Math.min(Math.max(Math.floor(days), 1), 90) : 7, rows });
+      return;
+    }
+
     if (method === "GET" && resource === "automation-health") {
       if (!deps.tenants) {
         send(res, 503, { error: "Tenant manager is not available." });

@@ -4,6 +4,22 @@
   const error = document.getElementById("customerLoginError");
   const button = document.getElementById("customerLoginBtn");
   const label = document.getElementById("customerLoginLabel");
+  const params = new URLSearchParams(window.location.search);
+  const oauthPlatform = (params.get("oauth_session_lost") || "").trim();
+  const oauthError = (params.get("oauth_error") || "").trim();
+  const connectedPlatform = (params.get("connected") || "").trim();
+  if (oauthPlatform) {
+    error.textContent = `Your ${oauthPlatform} sign-in expired before Relay could finish. Sign in again, then open Accounts and try once more.`;
+    error.hidden = false;
+  } else if (oauthError) {
+    error.textContent = `Sign-in could not finish: ${oauthError}`;
+    error.hidden = false;
+  } else if (connectedPlatform) {
+    error.textContent = `${connectedPlatform} is connected. Sign in to continue.`;
+    error.hidden = false;
+    error.dataset.tone = "success";
+  }
+
   function fail(message) {
     error.textContent = message;
     error.hidden = false;
@@ -30,7 +46,7 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) return fail(data.error || "Email or password is incorrect.");
-      window.location.replace("/#compose");
+      window.location.replace(connectedPlatform ? "/#accounts" : "/#compose");
     } catch {
       fail("Cannot reach Relay Cloud. Try again.");
     }

@@ -9,7 +9,7 @@ import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { errorMessage, isPlatformId, RelayError, } from "@relay/core";
+import { errorMessage, isPlatformId, RelayError, DEFAULT_EMAIL_AUDIENCE_LIMITS, EmailAudienceStore, parseEmailAudienceFile, parseEmailAudiencePaste, } from "@relay/core";
 import { createRelay } from "@relay/platforms";
 import { PriceTable, TenantManager, assertAccountCanConnect, authenticateApiKey, defaultPricePath, effectiveFreeLimit, issueCustomerInvite, } from "@relay/cloud";
 import { CLIENT_MATRIX, generateArtifact } from "@relay/connector";
@@ -28,6 +28,17 @@ import { asRecord, contentTypeFor, readJsonBody, readRawBody, redirect, resolveW
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_MEDIA_JSON_BYTES = 90 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
+const MAX_EMAIL_AUDIENCE_BYTES = 10 * 1024 * 1024;
+const emailAudienceStores = new Map();
+function emailAudienceFor(relay) {
+    const key = path.resolve(relay.dataDir);
+    let store = emailAudienceStores.get(key);
+    if (!store) {
+        store = EmailAudienceStore.open(key);
+        emailAudienceStores.set(key, store);
+    }
+    return store;
+}
 /** Local console posts created after this point are settled against the owner ledger. */
 const CONSOLE_BILLING_SINCE = "2026-11-11T14:20:00.000Z";
 /** Charge newly recorded console posts once, idempotently, using the same list prices. */
@@ -118,6 +129,50 @@ function openRegistrationEnabled(env = process.env) {
     return /^(1|true|yes)$/i.test(env.RELAY_OPEN_REGISTRATION?.trim() ?? "");
 }
 const registrationAttempts = new Map();
+const CONNECT_INAPP_PATTERNS = [
+    [/Telegram/i, "telegram"],
+    [/Instagram/i, "instagram"],
+    [/FBAN|FBAV|FB_IAB|FB4A/i, "facebook"],
+    [/LinkedInApp/i, "linkedin"],
+    [/Line\//i, "line"],
+    [/WhatsApp/i, "whatsapp"],
+    [/Twitter/i, "x"],
+    [/MicroMessenger/i, "wechat"],
+    [/Snapchat/i, "snapchat"],
+];
+export function classifyConnectDevice(userAgent) {
+    const ua = userAgent || "";
+    for (const [pattern, name] of CONNECT_INAPP_PATTERNS) {
+        if (pattern.test(ua))
+            return `inapp:${name}`;
+    }
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+        if (/CriOS/i.test(ua))
+            return "ios-chrome";
+        if (/Safari/i.test(ua) && !/FxiOS|EdgiOS|OPiOS/i.test(ua))
+            return "ios-safari";
+        return "ios-other";
+    }
+    if (/Android/i.test(ua)) {
+        if (/SamsungBrowser/i.test(ua))
+            return "android-samsung";
+        if (/Chrome|CriOS/i.test(ua))
+            return "android-chrome";
+        return "android-other";
+    }
+    return /Windows|Macintosh|Linux|X11/i.test(ua) ? "desktop" : "unknown";
+}
+function recordConnectEvent(deps, req, input) {
+    try {
+        deps.cloudAdmin?.store.recordConnectEvent({
+            ...input,
+            deviceClass: classifyConnectDevice(String(req.headers["user-agent"] ?? "")),
+        });
+    }
+    catch {
+        // Telemetry must never break the connection flow.
+    }
+}
 function registrationClientKey(req) {
     const forwarded = req.headers["cf-connecting-ip"];
     const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
@@ -169,6 +224,8 @@ const PUBLIC_PAGES = {
     "/refund.html": "refund.html",
     "/topup": "topup.html",
     "/topup.html": "topup.html",
+    "/status": "status.html",
+    "/status.html": "status.html",
 };
 // Only these file types are ever served publicly from the media folder.
 const PUBLIC_MEDIA_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov"]);
@@ -346,12 +403,33 @@ async function handleRequest(req, res, deps) {
     // The OAuth provider redirects the browser here; the signed state parameter is
     // the protection, so this route stays reachable without a console session.
     if (isGet && segments.length === 3 && segments[0] === "auth" && segments[1] === "callback") {
+        const platformSegment = segments[2] ?? "";
+        const callbackState = url.searchParams.get("state") ?? "";
         const relay = requestSession ? await relayForSession(requestSession, deps) : null;
         if (!relay) {
-            redirect(res, "/login");
+            // An app switch can drop the customer cookie. The cloud-side state
+            // mapping is a single-use, customer-bound recovery path for that case.
+            let recovered = null;
+            try {
+                const mapped = callbackState && deps.cloudAdmin ? deps.cloudAdmin.store.consumeOauthState(callbackState) : null;
+                if (mapped && mapped.platform === platformSegment && deps.cloudAdmin && deps.tenantManager) {
+                    const customer = deps.cloudAdmin.store.getCustomer(mapped.customerId);
+                    if (customer)
+                        recovered = await deps.tenantManager.get(customer);
+                }
+            }
+            catch {
+                recovered = null;
+            }
+            if (!recovered) {
+                recordConnectEvent(deps, req, { platform: platformSegment || "unknown", stage: "callback_session_lost" });
+                redirect(res, `/login?oauth_session_lost=${encodeURIComponent(platformSegment || "provider")}`);
+                return;
+            }
+            await handleAuthCallback(req, res, platformSegment, url, deps, recovered, { loginReturn: true });
             return;
         }
-        await handleAuthCallback(res, segments[2], url, deps, relay);
+        await handleAuthCallback(req, res, segments[2], url, deps, relay);
         return;
     }
     // Polar sandbox/production webhook: raw body, Standard Webhooks signature, idempotent top-up.
@@ -494,6 +572,13 @@ async function handleRequest(req, res, deps) {
             }
             if (password !== confirmPassword) {
                 throw new RelayError("Passwords do not match.", "registration_password_mismatch", undefined, 400);
+            }
+            const registrationLimit = (() => {
+                const parsed = Number(process.env.RELAY_REGISTRATION_LIMIT ?? process.env.RELAY_WAITLIST_LIMIT ?? "25");
+                return Number.isInteger(parsed) && parsed > 0 ? parsed : 25;
+            })();
+            if (deps.cloudAdmin.store.pendingRegistrationActiveCount() >= registrationLimit) {
+                throw new RelayError("Registration is full for this batch. Join the waitlist.", "registration_full", undefined, 409);
             }
             const existing = deps.cloudAdmin.store.getPendingRegistrationByEmail(email);
             if (existing) {
@@ -811,7 +896,7 @@ async function handleRequest(req, res, deps) {
             redirect(res, "/");
             return;
         }
-        const served = await sendFile(req, res, path.join(deps.publicDir, "customer-login.html"), { html: true });
+        const served = await sendFile(req, res, path.join(deps.publicDir, "customer-login.html"), { html: true, headers: { "X-Robots-Tag": "noindex" } });
         if (!served)
             throw new RelayError("The customer login page is missing", "console_assets_missing", undefined, 500);
         return;
@@ -822,7 +907,7 @@ async function handleRequest(req, res, deps) {
             redirect(res, "/cloud-admin");
             return;
         }
-        const served = await sendFile(req, res, path.join(deps.publicDir, "login.html"), { html: true });
+        const served = await sendFile(req, res, path.join(deps.publicDir, "login.html"), { html: true, headers: { "X-Robots-Tag": "noindex" } });
         if (!served)
             throw new RelayError("The operator login page is missing", "console_assets_missing", undefined, 500);
         return;
@@ -883,6 +968,10 @@ async function handleRequest(req, res, deps) {
             throw new RelayError("The billing return page is missing", "console_assets_missing", undefined, 500);
         return;
     }
+    if (isGet && (pathname === "/health" || pathname === "/health/")) {
+        redirect(res, "/status");
+        return;
+    }
     // Public marketing, docs and policy pages. No console session needed.
     const publicPage = PUBLIC_PAGES[pathname];
     if (isGet && publicPage) {
@@ -897,7 +986,7 @@ async function handleRequest(req, res, deps) {
             redirect(res, "/waitlist");
             return;
         }
-        const served = await sendFile(req, res, path.join(deps.publicDir, "register.html"), { html: true });
+        const served = await sendFile(req, res, path.join(deps.publicDir, "register.html"), { html: true, headers: { "X-Robots-Tag": "noindex" } });
         if (!served)
             throw new RelayError("The registration page is missing", "console_assets_missing", undefined, 500);
         return;
@@ -990,7 +1079,7 @@ async function handleRequest(req, res, deps) {
             redirect(res, "/");
             return;
         }
-        const served = await sendFile(req, res, path.join(deps.publicDir, "cloud-admin.html"), { html: true });
+        const served = await sendFile(req, res, path.join(deps.publicDir, "cloud-admin.html"), { html: true, headers: { "X-Robots-Tag": "noindex" } });
         if (!served)
             throw new RelayError("The owner admin page is missing", "console_assets_missing", undefined, 500);
         return;
@@ -1417,6 +1506,23 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
             ...(label ? { label } : {}),
             ...(accountId ? { accountId } : {}),
         });
+        if (result.mode === "redirect") {
+            recordConnectEvent(deps, req, {
+                customerId: session.kind === "customer" ? session.customer.id : null,
+                platform,
+                stage: "start",
+            });
+            // Keep a cloud-side mapping so a mobile browser that loses its customer
+            // cookie during an app switch can still finish this state safely.
+            if (session.kind === "customer" && deps.cloudAdmin) {
+                try {
+                    deps.cloudAdmin.store.saveOauthState(result.state, session.customer.id, platform);
+                }
+                catch {
+                    // The tenant-side state remains authoritative.
+                }
+            }
+        }
         sendJson(res, 200, result);
         return;
     }
@@ -1464,6 +1570,52 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
         return;
     }
     if (resource === "email") {
+        if (segments.length === 3 && segments[2] === "workspace" && method === "GET") {
+            const store = emailAudienceFor(relay);
+            const [library, jobs, sender] = await Promise.all([
+                relay.listEmailLibrary(),
+                relay.listEmailScheduledJobs(),
+                relay.emailSenderStatus(),
+            ]);
+            const scheduledIds = new Set(jobs
+                .map((job) => job.draft.options?.brevo?.emailLibraryId)
+                .filter((id) => typeof id === "string" && id.length > 0));
+            const drafts = library.filter((entry) => !scheduledIds.has(entry.id));
+            const latest = store.latestImport();
+            sendJson(res, 200, {
+                audience: {
+                    count: store.count(),
+                    brevoListId: latest && typeof latest.brevo_list_id === "number" ? latest.brevo_list_id : null,
+                    brevoConnected: sender.connected,
+                    lastImportAt: latest && typeof latest.completed_at === "string" ? latest.completed_at : null,
+                    lastImported: latest && typeof latest.imported === "number" ? latest.imported : 0,
+                },
+                drafts,
+                plans: jobs.map((job) => ({
+                    id: job.id,
+                    status: job.status,
+                    scheduleAt: job.scheduleAt,
+                    subject: job.draft.options?.brevo?.brevoSubject ?? job.draft.text ?? "Email",
+                    audienceCount: store.count(),
+                })),
+                sender,
+                program: await relay.getEmailProgram(),
+            });
+            return;
+        }
+        if (segments.length === 4 && segments[2] === "audience" && segments[3] === "upload" && method === "POST") {
+            await handleEmailAudienceUpload(req, res, relay, "file");
+            return;
+        }
+        if (segments.length === 4 && segments[2] === "audience" && segments[3] === "paste" && method === "POST") {
+            await handleEmailAudienceUpload(req, res, relay, "paste");
+            return;
+        }
+        if (segments.length === 4 && segments[2] === "audience" && segments[3] === "contacts" && method === "GET") {
+            const store = emailAudienceFor(relay);
+            sendJson(res, 200, { contacts: store.listContacts(url.searchParams.get("q") ?? "", Number(url.searchParams.get("limit") ?? "50")) });
+            return;
+        }
         if (segments.length === 3 && segments[2] === "program" && method === "GET") {
             sendJson(res, 200, await relay.getEmailProgram());
             return;
@@ -1554,6 +1706,67 @@ async function handleCreatePost(req, res, relay, deps, session) {
     // Validation failures are a domain outcome, not a transport error: the client
     // renders `report.issues` and `results` directly. Only malformed JSON is a 400.
     sendJson(res, 200, result);
+}
+async function handleEmailAudienceUpload(req, res, relay, mode) {
+    const store = emailAudienceFor(relay);
+    const limits = DEFAULT_EMAIL_AUDIENCE_LIMITS;
+    let filename = mode === "paste" ? "Pasted emails" : "upload";
+    let importId = "";
+    try {
+        let parsed;
+        if (mode === "file") {
+            const headerName = req.headers["x-filename"];
+            filename = path.basename(typeof headerName === "string" && headerName.trim() ? headerName.trim() : "upload").slice(0, 200);
+            const buffer = await readRawBody(req, MAX_EMAIL_AUDIENCE_BYTES);
+            if (!buffer.length)
+                throw new RelayError("Choose a file to upload.", "email_audience_file_required", undefined, 400);
+            importId = store.startImport("csv", filename);
+            const result = await parseEmailAudienceFile(buffer, filename, limits);
+            parsed = { ...result, kind: result.kind };
+        }
+        else {
+            const body = asRecord(await readJsonBody(req, MAX_JSON_BYTES));
+            const text = typeof body.text === "string" ? body.text : "";
+            if (!text.trim())
+                throw new RelayError("Paste some email addresses first.", "email_audience_text_required", undefined, 400);
+            importId = store.startImport("paste", filename);
+            parsed = { ...parseEmailAudiencePaste(text, limits), kind: "paste" };
+        }
+        if (store.count() + parsed.contacts.length > limits.maxContacts) {
+            throw new RelayError(`This workspace can hold up to ${limits.maxContacts.toLocaleString()} contacts.`, "email_audience_contact_limit", undefined, 413);
+        }
+        if (!parsed.contacts.length) {
+            throw new RelayError("No email addresses were found in that file.", "email_audience_no_emails", undefined, 422);
+        }
+        const result = store.completeImport({
+            id: importId,
+            totalRows: parsed.totalRows,
+            contacts: parsed.contacts,
+            invalid: 0,
+            brevoListId: null,
+        });
+        const allEmails = store.contactsForBrevo();
+        const sync = await relay.syncEmailAudience(`Relay audience ${new Date().toISOString().slice(0, 10)}`, allEmails);
+        if (sync.listId)
+            store.setImportBrevoList(importId, sync.listId);
+        sendJson(res, 200, {
+            ok: true,
+            importId,
+            imported: result.imported,
+            duplicates: result.duplicates,
+            invalid: 0,
+            totalRows: parsed.totalRows,
+            contacts: store.count(),
+            brevoListId: sync.listId,
+            warning: sync.error,
+        });
+    }
+    catch (error) {
+        if (importId) {
+            store.failImport(importId, error instanceof RelayError ? error.code : "email_audience_failed", errorMessage(error));
+        }
+        throw error;
+    }
 }
 async function handleMediaUpload(req, res, relay) {
     const body = asRecord(await readJsonBody(req, MAX_MEDIA_JSON_BYTES));
@@ -1772,7 +1985,7 @@ async function handleLogin(req, res, deps) {
         deps.customerAuth.clearCookieHeader(),
     ]);
 }
-async function handleAuthCallback(res, platformSegment, url, deps, relay) {
+async function handleAuthCallback(req, res, platformSegment, url, deps, relay, options = {}) {
     const logAuth = async (message) => {
         try {
             await appendFile(path.join(process.cwd(), ".data", "auth-debug.log"), `${new Date().toISOString()} ${message}\n`);
@@ -1781,35 +1994,53 @@ async function handleAuthCallback(res, platformSegment, url, deps, relay) {
             // Debug logging must never break the callback.
         }
     };
+    const loginBase = options.loginReturn ? "/login" : "/";
     let platform;
     try {
         platform = requirePlatform(platformSegment);
     }
     catch {
-        redirect(res, "/?error=unknown_platform");
+        redirect(res, `${loginBase}?error=unknown_platform`);
         return;
     }
     const providerError = url.searchParams.get("error");
     if (providerError) {
         const description = url.searchParams.get("error_description") ?? providerError;
-        redirect(res, `/?error=${encodeURIComponent(description)}`);
+        const param = options.loginReturn ? "oauth_error" : "error";
+        redirect(res, `${loginBase}?${param}=${encodeURIComponent(description)}`);
         return;
     }
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state");
     if (!code || !state) {
-        redirect(res, `/?error=${encodeURIComponent("The provider did not return a code and state. Start the sign-in again.")}`);
+        const param = options.loginReturn ? "oauth_error" : "error";
+        redirect(res, `${loginBase}?${param}=${encodeURIComponent("The provider did not return a code and state. Start the sign-in again.")}`);
         return;
     }
     try {
         await logAuth(`start platform=${platform} code=${Boolean(code)} state=${state.slice(0, 6)}`);
         await relay.completeConnect(platform, { code, state });
         await logAuth(`success platform=${platform}`);
-        redirect(res, `/?connected=${platform}`);
+        recordConnectEvent(deps, req, { platform, stage: "callback_success" });
+        if (deps.cloudAdmin) {
+            try {
+                deps.cloudAdmin.store.deleteOauthState(state);
+            }
+            catch { /* best effort */ }
+        }
+        redirect(res, options.loginReturn ? `/login?connected=${encodeURIComponent(platform)}` : `/?connected=${encodeURIComponent(platform)}`);
     }
     catch (error) {
         await logAuth(`error platform=${platform} message=${errorMessage(error)} stack=${error?.stack ?? ""}`);
-        redirect(res, `/?error=${encodeURIComponent(errorMessage(error))}`);
+        recordConnectEvent(deps, req, { platform, stage: "callback_error", errorCode: "oauth_callback_failed" });
+        if (deps.cloudAdmin) {
+            try {
+                deps.cloudAdmin.store.deleteOauthState(state);
+            }
+            catch { /* best effort */ }
+        }
+        const param = options.loginReturn ? "oauth_error" : "error";
+        redirect(res, `${loginBase}?${param}=${encodeURIComponent(errorMessage(error))}`);
     }
 }
 async function serveMedia(req, res, name, deps) {
@@ -1979,6 +2210,9 @@ export async function startServer(options = {}) {
                     await active.stopScheduler();
                     await active.close();
                 }
+                for (const store of emailAudienceStores.values())
+                    store.close();
+                emailAudienceStores.clear();
                 if (tenantSchedulerTimer) {
                     clearInterval(tenantSchedulerTimer);
                     tenantSchedulerTimer = undefined;

@@ -333,6 +333,17 @@ export class CloudStore {
         platform TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS connect_events (
+        id TEXT PRIMARY KEY,
+        customer_id TEXT REFERENCES customers(id),
+        platform TEXT NOT NULL,
+        stage TEXT NOT NULL,
+        device_class TEXT NOT NULL,
+        error_code TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS connect_events_created ON connect_events(created_at);
+      CREATE INDEX IF NOT EXISTS connect_events_platform ON connect_events(platform, created_at);
       CREATE TABLE IF NOT EXISTS waitlist (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -1099,12 +1110,52 @@ export class CloudStore {
   }
 
   saveOauthState(state: string, customerId: string, platform: string): void {
+    this.db.prepare("DELETE FROM oauth_states WHERE created_at < datetime('now', '-15 minutes')").run();
     this.db.prepare("INSERT OR REPLACE INTO oauth_states (state, customer_id, platform, created_at) VALUES (?, ?, ?, ?)").run(
       state,
       customerId,
       platform,
       new Date().toISOString(),
     );
+  }
+
+  deleteOauthState(state: string): void {
+    this.db.prepare("DELETE FROM oauth_states WHERE state = ?").run(state);
+  }
+
+  recordConnectEvent(input: {
+    customerId?: string | null;
+    platform: string;
+    stage: "start" | "callback_success" | "callback_error" | "callback_session_lost";
+    deviceClass: string;
+    errorCode?: string | null;
+  }): void {
+    this.db.prepare(
+      "INSERT INTO connect_events (id, customer_id, platform, stage, device_class, error_code, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(
+      randomUUID(),
+      input.customerId ?? null,
+      input.platform.slice(0, 40),
+      input.stage,
+      input.deviceClass.slice(0, 60),
+      input.errorCode ? input.errorCode.slice(0, 120) : null,
+      new Date().toISOString(),
+    );
+  }
+
+  connectHealth(days = 7): Array<Record<string, unknown>> {
+    const safeDays = Math.min(Math.max(Math.floor(days), 1), 90);
+    return this.db.prepare(`
+      SELECT platform, device_class,
+        SUM(CASE WHEN stage = 'start' THEN 1 ELSE 0 END) AS starts,
+        SUM(CASE WHEN stage = 'callback_success' THEN 1 ELSE 0 END) AS successes,
+        SUM(CASE WHEN stage = 'callback_error' THEN 1 ELSE 0 END) AS failures,
+        SUM(CASE WHEN stage = 'callback_session_lost' THEN 1 ELSE 0 END) AS session_lost
+      FROM connect_events
+      WHERE created_at >= datetime('now', ?)
+      GROUP BY platform, device_class
+      ORDER BY starts DESC, platform ASC
+    `).all(`-${safeDays} days`) as Array<Record<string, unknown>>;
   }
 
   consumeOauthState(state: string): { customerId: string; platform: string } | null {
