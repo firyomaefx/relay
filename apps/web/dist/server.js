@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { errorMessage, isPlatformId, RelayError, DEFAULT_EMAIL_AUDIENCE_LIMITS, EmailAudienceStore, parseEmailAudienceFile, parseEmailAudiencePaste, } from "@relay/core";
 import { createRelay } from "@relay/platforms";
 import { PriceTable, TenantManager, assertAccountCanConnect, authenticateApiKey, defaultPricePath, effectiveFreeLimit, issueCustomerInvite, } from "@relay/cloud";
-import { CLIENT_MATRIX, generateArtifact } from "@relay/connector";
+import { CLIENT_MATRIX, generateArtifact, verifyMcp } from "@relay/connector";
 import { openCloudAdmin, handleCloudAdmin } from "./cloud-admin.js";
 import { createConnectSession, lookupConnectSession, verifyConnectSession } from "./connect-session.js";
 import { r2MediaConfig, uploadR2Media } from "./r2.js";
@@ -240,6 +240,7 @@ const MEDIA_KINDS_BY_EXTENSION = {
     ".webm": "video",
 };
 const loginThrottle = new LoginThrottle();
+const mcpLinkThrottle = new LoginThrottle(20, 60 * 60 * 1000);
 async function resolveRequestSession(req, deps, accessIdentity) {
     // Cloudflare Access already proved who the visitor is; treat it as the operator.
     if (accessIdentity)
@@ -1096,6 +1097,20 @@ function publicMcpUrl(relay) {
         ? "https://cloud-mcp.duitpoket.fun/mcp"
         : "https://cloud-mcp.duitpoket.fun/mcp";
 }
+function cloudMcpEndpoint() {
+    return process.env.RELAY_CLOUD_MCP_URL?.trim() || "https://cloud-mcp.duitpoket.fun/mcp";
+}
+function mcpConnectionStatus(store, customerId) {
+    const links = store.listConnectTokens(customerId).filter((token) => token.status === "active" && token.label === "Connect AI tab");
+    const state = store.getCustomerMcp(customerId);
+    return {
+        verifiedAt: state?.verifiedAt ?? null,
+        dismissedAt: state?.dismissedAt ?? null,
+        lastCheckedAt: state?.lastCheckedAt ?? null,
+        activeLinks: links.length,
+        lastCreatedAt: links.length ? links[links.length - 1].createdAt : null,
+    };
+}
 async function handleApi(req, res, method, segments, url, deps, session, relay) {
     const operator = session.kind === "operator";
     const billingCustomerId = operator
@@ -1337,6 +1352,9 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
                 credentials,
                 scheduler,
                 limits: relay.platformLimits(),
+                mcp: session.kind === "customer" && deps.cloudAdmin
+                    ? mcpConnectionStatus(deps.cloudAdmin.store, session.customer.id)
+                    : null,
             });
             return;
         }
@@ -1390,6 +1408,73 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
             await handleMediaUpload(req, res, relay);
             return;
         }
+    }
+    if (resource === "mcp" && segments[2] === "connection") {
+        if (session.kind !== "customer" || !deps.cloudAdmin) {
+            throw new RelayError("Connect AI is available to Relay Cloud customers.", "mcp_cloud_customer_only", undefined, 403);
+        }
+        const store = deps.cloudAdmin.store;
+        if (method === "GET") {
+            sendJson(res, 200, mcpConnectionStatus(store, session.customer.id));
+            return;
+        }
+        if (method === "POST" && segments.length === 4 && segments[3] === "verify") {
+            const body = asRecord(await readJsonBody(req, 8 * 1024));
+            const rawToken = typeof body.token === "string" ? body.token.trim() : "";
+            if (!rawToken)
+                throw new RelayError("A connection token is required.", "mcp_token_required", undefined, 400);
+            let identity;
+            try {
+                identity = store.resolveConnectToken(rawToken);
+            }
+            catch {
+                throw new RelayError("That connection link is no longer valid. Create a new one.", "mcp_token_invalid", undefined, 401);
+            }
+            if (identity.customer.id !== session.customer.id) {
+                throw new RelayError("That connection link belongs to another account.", "mcp_token_wrong_customer", undefined, 403);
+            }
+            const endpoint = cloudMcpEndpoint();
+            const url = new URL(endpoint);
+            url.searchParams.set("token", rawToken);
+            try {
+                const result = await verifyMcp(url.toString(), rawToken);
+                store.markCustomerMcpVerified(session.customer.id);
+                sendJson(res, 200, { ok: true, toolCount: result.toolCount, protocolVersion: result.protocolVersion });
+            }
+            catch (error) {
+                store.touchCustomerMcpChecked(session.customer.id);
+                sendJson(res, 200, {
+                    ok: false,
+                    error: errorMessage(error).slice(0, 300),
+                });
+            }
+            return;
+        }
+        if (method === "POST" && segments.length === 4 && segments[3] === "dismiss") {
+            store.markCustomerMcpDismissed(session.customer.id);
+            sendJson(res, 200, { ok: true });
+            return;
+        }
+        if (method === "POST" && segments.length === 3) {
+            for (const token of store.listConnectTokens(session.customer.id)) {
+                if (token.status === "active" && token.label === "Connect AI tab") {
+                    store.revokeConnectToken(token.id);
+                }
+            }
+            const created = store.createConnectToken(session.customer.id, "Connect AI tab");
+            const mcpBase = cloudMcpEndpoint().replace(/\/+$/, "").replace(/\/mcp$/, "");
+            const url = `${mcpBase}/mcp?token=${encodeURIComponent(created.token)}`;
+            const publicBase = (process.env.RELAY_PUBLIC_URL?.trim() || "https://relay.duitpoket.fun").replace(/\/+$/, "");
+            sendJson(res, 201, {
+                id: created.id,
+                prefix: created.prefix,
+                url,
+                guideUrl: `${publicBase}/connect?token=${encodeURIComponent(created.token)}`,
+                createdAt: created.createdAt,
+            });
+            return;
+        }
+        throw new RelayError("Method not allowed.", "method_not_allowed", undefined, 405);
     }
     // Authenticated MCP connection details. The token is never served without a
     // valid console session, and the page asks before revealing it.

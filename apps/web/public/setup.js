@@ -63,7 +63,7 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) return fail(data.error || "This link is invalid or has expired.");
-      window.location.replace(data.purpose === "reset" ? "/login?reset=1" : "/?welcome=1#compose");
+      window.location.replace(data.purpose === "reset" ? "/login?reset=1" : "/?welcome=1");
     } catch {
       fail("Cannot reach Relay Cloud. Try again.");
     }

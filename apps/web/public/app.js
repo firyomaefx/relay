@@ -6,7 +6,7 @@
    * Constants
    * ------------------------------------------------------------------ */
   const PLATFORMS = ["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "facebook"];
-  const SCREENS = ["home", "compose", "email", "queue", "history", "accounts", "billing", "settings"];
+  const SCREENS = ["home", "connect-ai", "compose", "email", "queue", "history", "accounts", "billing", "settings"];
   const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
   const MAX_MEDIA_PER_PART = 35;
 
@@ -117,6 +117,7 @@
 
   const NAV_META = {
     home: { eyebrow: "Workspace", title: "Home" },
+    "connect-ai": { eyebrow: "Connect AI", title: "Connect AI" },
     compose: { eyebrow: "Studio", title: "Compose" },
     email: { eyebrow: "Email program", title: "Email" },
     queue: { eyebrow: "Posts", title: "Posts" },
@@ -169,6 +170,11 @@
     credentials: [],
     scheduler: null,
     limits: [],
+    mcp: null,
+    mcpLink: null,
+    mcpRevealed: false,
+    mcpChecking: false,
+    mcpToolCount: 0,
     screen: "compose",
     seeded: false,
     selected: new Set(),
@@ -2265,15 +2271,18 @@
         : "Loading…";
     }
     const hasAccounts = state.accounts.length > 0;
-    if (els.homeNextTitle) els.homeNextTitle.textContent = hasAccounts ? "Your posting queue" : "Connect your first account";
+    const aiFirst = connectAiNeedsOnboarding();
+    if (els.homeNextTitle) els.homeNextTitle.textContent = aiFirst ? "Connect your AI assistant" : hasAccounts ? "Your posting queue" : "Connect your first account";
     if (els.homeNextCopy) {
-      els.homeNextCopy.textContent = hasAccounts
-        ? "See what is scheduled or already published, and open the calendar when you need the week at a glance."
-        : "Pick a platform and sign in. Your posts stay in your workspace, and you only pay when one goes out.";
+      els.homeNextCopy.textContent = aiFirst
+        ? "One private link lets ChatGPT, Claude, Grok, Manus or any MCP-capable assistant use Relay for you."
+        : hasAccounts
+          ? "See what is scheduled or already published, and open the calendar when you need the week at a glance."
+          : "Pick a platform and sign in. Your posts stay in your workspace, and you only pay when one goes out.";
     }
     if (els.homeNextBtn) {
-      els.homeNextBtn.textContent = hasAccounts ? "See calendar" : "Connect an account";
-      els.homeNextBtn.dataset.goto = hasAccounts ? "queue" : "accounts";
+      els.homeNextBtn.textContent = aiFirst ? "Connect AI" : hasAccounts ? "See calendar" : "Connect an account";
+      els.homeNextBtn.dataset.goto = aiFirst ? "connect-ai" : hasAccounts ? "queue" : "accounts";
     }
   }
 
@@ -2291,6 +2300,255 @@
     } catch {
       toast({ tone: "info", title: "Copy failed", text: "Select and copy the configuration manually." });
     }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Connect AI
+   * ------------------------------------------------------------------ */
+  const CONNECT_AI_LINK_KEY = "relay.connectAiLink";
+  const CONNECT_AI_PROVIDERS = [
+    {
+      id: "claude",
+      name: "Claude",
+      mark: "C",
+      badge: "Fastest · 1 tap",
+      description: "Opens Claude with Relay already named and linked. Tap Add, then choose No sign in if asked.",
+      action: "Add to Claude",
+    },
+    {
+      id: "chatgpt",
+      name: "ChatGPT",
+      mark: "G",
+      badge: "3 steps",
+      description: "Turn on Developer mode, add a custom MCP server, and paste the link with No authentication.",
+      action: "Open ChatGPT",
+    },
+    {
+      id: "grok",
+      name: "Grok",
+      mark: "X",
+      badge: "3 steps",
+      description: "Open Connectors, choose Custom, and paste the link. Complete OAuth only if Grok asks.",
+      action: "Open Grok",
+    },
+    {
+      id: "manus",
+      name: "Manus",
+      mark: "M",
+      badge: "3 steps",
+      description: "Open Settings → Integrations → Custom MCP Servers, add the link, and save.",
+      action: "Open Manus",
+    },
+    {
+      id: "any",
+      name: "Any other AI",
+      mark: "AI",
+      badge: "Streamable HTTP",
+      description: "Paste the same link as a remote MCP server. It already contains the credential.",
+      action: "Copy link",
+    },
+  ];
+
+  function restoreConnectAiLink() {
+    if (state.mcpLink) return;
+    try {
+      const raw = sessionStorage.getItem(CONNECT_AI_LINK_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.url === "string" && parsed.url.includes("token=")) state.mcpLink = parsed;
+    } catch { /* storage can be disabled */ }
+  }
+
+  function connectAiNeedsOnboarding() {
+    return state.role === "customer" && !state.mcp?.verifiedAt && !state.mcp?.dismissedAt;
+  }
+
+  function connectAiStatusTone() {
+    if (state.mcp?.verifiedAt) return "ready";
+    if (state.mcpChecking) return "loading";
+    if (state.mcpError) return "error";
+    if (state.mcpLink) return "ready";
+    return "loading";
+  }
+
+  function renderConnectAi() {
+    if (!els.connectAiGrid) return;
+    restoreConnectAiLink();
+    const link = state.mcpLink;
+    const verified = Boolean(state.mcp?.verifiedAt);
+    const statusTone = connectAiStatusTone();
+    if (els.connectAiStatus) els.connectAiStatus.dataset.tone = statusTone;
+    if (els.connectAiStatusText) {
+      if (verified) els.connectAiStatusText.textContent = `Connected${state.mcpToolCount ? ` · ${state.mcpToolCount} Relay tools ready` : ""}`;
+      else if (state.mcpChecking) els.connectAiStatusText.textContent = "Creating your private link…";
+      else if (state.mcpError) els.connectAiStatusText.textContent = state.mcpError;
+      else if (link) els.connectAiStatusText.textContent = "Link ready — pick your assistant below.";
+      else els.connectAiStatusText.textContent = verified ? "Connection saved." : "Preparing your private link…";
+    }
+    if (els.connectAiLinkEmpty) els.connectAiLinkEmpty.hidden = Boolean(link);
+    if (els.connectAiLinkReady) els.connectAiLinkReady.hidden = !link;
+    if (els.connectAiLinkTitle) els.connectAiLinkTitle.textContent = link ? "Your link is ready." : verified ? "Create a link for another device." : "One link. Every assistant.";
+    if (els.connectAiLinkCopy) {
+      els.connectAiLinkCopy.textContent = link
+        ? "Copy it, or use a shortcut below. Treat it like a password."
+        : verified
+          ? "Your connection is already saved. Create a fresh link when you want to add another assistant."
+          : "Relay creates the link when you arrive. You do not need an API key or any setup.";
+    }
+    if (link) {
+      const masked = link.url.replace(/token=[^&]+/, "token=••••••");
+      if (els.connectAiUrl) els.connectAiUrl.textContent = state.mcpRevealed ? link.url : masked;
+      if (els.connectAiRevealBtn) els.connectAiRevealBtn.textContent = state.mcpRevealed ? "Hide" : "Show";
+      if (els.connectAiGuideLink) els.connectAiGuideLink.href = link.guideUrl || "/connect";
+    }
+    if (els.connectAiCreateBtn) {
+      els.connectAiCreateBtn.disabled = state.mcpChecking;
+      els.connectAiCreateBtn.textContent = state.mcpChecking ? "Creating…" : verified ? "Create new link" : "Create my AI link";
+    }
+    if (els.connectAiTestBtn) {
+      els.connectAiTestBtn.disabled = !link || state.mcpChecking;
+      els.connectAiTestBtn.textContent = state.mcpChecking ? "Testing…" : "Test connection";
+    }
+    if (els.connectAiPrompts) els.connectAiPrompts.hidden = !verified;
+    if (els.connectAiGrid) {
+      els.connectAiGrid.innerHTML = CONNECT_AI_PROVIDERS.map((provider) => {
+        const locked = !link;
+        return `<article class="connect-provider" data-provider="${provider.id}" data-locked="${locked}">
+          <div class="connect-provider-top">
+            <span class="connect-provider-mark" aria-hidden="true">${escapeHtml(provider.mark)}</span>
+            <div>
+              <h4>${escapeHtml(provider.name)}</h4>
+              <p class="connect-provider-badge">${escapeHtml(provider.badge)}</p>
+            </div>
+          </div>
+          <p>${escapeHtml(provider.description)}</p>
+          <div class="connect-provider-actions">
+            <button class="primary-btn" type="button" data-ai-open="${provider.id}" ${locked ? "disabled" : ""}>${escapeHtml(provider.action)}</button>
+            ${provider.id === "any" ? "" : `<button class="ghost-btn" type="button" data-ai-copy="${provider.id}" ${locked ? "disabled" : ""}>Copy link</button>`}
+          </div>
+        </article>`;
+      }).join("");
+    }
+  }
+
+  async function ensureConnectAiLink({ force = false } = {}) {
+    if (state.mcpChecking) return;
+    if (!force && (state.mcpLink || state.mcp?.verifiedAt)) return;
+    state.mcpChecking = true;
+    state.mcpError = "";
+    renderConnectAi();
+    try {
+      const link = await api("/api/mcp/connection", { method: "POST", body: {} });
+      state.mcpLink = link;
+      state.mcpRevealed = false;
+      try { sessionStorage.setItem(CONNECT_AI_LINK_KEY, JSON.stringify(link)); } catch { /* storage can be disabled */ }
+      state.mcp = {
+        ...(state.mcp ?? {}),
+        activeLinks: 1,
+        lastCreatedAt: link.createdAt,
+        verifiedAt: state.mcp?.verifiedAt ?? null,
+        dismissedAt: null,
+      };
+      renderConnectAi();
+    } catch (error) {
+      state.mcpError = error.message || "Could not create your link. Try again.";
+      renderConnectAi();
+    } finally {
+      state.mcpChecking = false;
+      renderConnectAi();
+    }
+  }
+
+  function connectAiDeepLink(url) {
+    return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent("Relay Cloud")}&connectorUrl=${encodeURIComponent(url)}`;
+  }
+
+  async function copyConnectAiLink({ quiet = false } = {}) {
+    const url = state.mcpLink?.url;
+    if (!url) {
+      toast({ tone: "info", title: "Create the link first", text: "Relay has not made your link yet." });
+      return false;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      if (!quiet) toast({ tone: "success", title: "Link copied", text: "Paste it into your AI connector." });
+      return true;
+    } catch {
+      if (!quiet) toast({ tone: "info", title: "Copy unavailable", text: "Use Show, then select the link manually." });
+      return false;
+    }
+  }
+
+  async function openConnectAiProvider(providerId) {
+    const provider = CONNECT_AI_PROVIDERS.find((entry) => entry.id === providerId);
+    if (!provider || !state.mcpLink) return;
+    if (providerId === "any") {
+      await copyConnectAiLink();
+      return;
+    }
+    const copied = await copyConnectAiLink({ quiet: true });
+    if (providerId === "claude") {
+      window.open(connectAiDeepLink(state.mcpLink.url), "_blank", "noopener,noreferrer");
+      toast({ tone: "success", title: "Opening Claude", text: copied ? "Link copied too. Tap Add/Connect, then choose No sign in if asked." : "Tap Add/Connect, then choose No sign in if asked." });
+      return;
+    }
+    const targets = {
+      chatgpt: "https://chatgpt.com/",
+      grok: "https://grok.com/connectors",
+      manus: "https://manus.im/",
+    };
+    window.open(targets[providerId], "_blank", "noopener,noreferrer");
+    toast({ tone: "success", title: `Opening ${provider.name}`, text: copied ? "Link copied. Paste it in the connector screen." : "Copy the link from this page, then paste it in the connector screen." });
+  }
+
+  async function testConnectAiLink() {
+    const url = state.mcpLink?.url;
+    if (!url) return;
+    const token = new URL(url).searchParams.get("token") || "";
+    if (!token) return;
+    state.mcpChecking = true;
+    if (els.connectAiTestResult) {
+      els.connectAiTestResult.dataset.tone = "";
+      els.connectAiTestResult.textContent = "Checking the MCP handshake…";
+    }
+    renderConnectAi();
+    try {
+      const result = await api("/api/mcp/connection/verify", { method: "POST", body: { token } });
+      if (result.ok) {
+        state.mcpToolCount = Number(result.toolCount) || 0;
+        state.mcp = {
+          ...(state.mcp ?? {}),
+          verifiedAt: new Date().toISOString(),
+          dismissedAt: null,
+        };
+        if (els.connectAiTestResult) {
+          els.connectAiTestResult.dataset.tone = "ok";
+          els.connectAiTestResult.textContent = `Connected — ${state.mcpToolCount} Relay tools ready.`;
+        }
+        toast({ tone: "success", title: "Connection verified", text: "Your AI can reach Relay now." });
+      } else {
+        if (els.connectAiTestResult) {
+          els.connectAiTestResult.dataset.tone = "error";
+          els.connectAiTestResult.textContent = result.error || "The test did not finish. Check the link and try again.";
+        }
+      }
+    } catch (error) {
+      if (els.connectAiTestResult) {
+        els.connectAiTestResult.dataset.tone = "error";
+        els.connectAiTestResult.textContent = error.message || "The test did not finish.";
+      }
+    } finally {
+      state.mcpChecking = false;
+      renderConnectAi();
+    }
+  }
+
+  async function dismissConnectAi() {
+    try {
+      await api("/api/mcp/connection/dismiss", { method: "POST", body: {} });
+      state.mcp = { ...(state.mcp ?? {}), dismissedAt: new Date().toISOString() };
+    } catch { /* the screen can still be left */ }
+    setScreen("compose");
   }
 
   /* ------------------------------------------------------------------ *
@@ -2970,6 +3228,7 @@
     state.credentials = data.credentials ?? [];
     state.scheduler = data.scheduler ?? null;
     state.limits = data.limits ?? [];
+    state.mcp = data.mcp ?? null;
     if (!state.seeded) {
       const connected = state.accounts.map((account) => account.platform).filter((platform) => availablePlatforms().includes(platform));
       state.selected = new Set(connected.length ? [connected[0]] : ["x"]);
@@ -3281,6 +3540,7 @@
       name = "queue";
     }
     if (!SCREENS.includes(name)) name = "home";
+    if (name === "connect-ai" && state.role !== "customer") name = "home";
     state.screen = name;
     for (const screen of els.screens) {
       const active = screen.dataset.screen === name;
@@ -3298,6 +3558,10 @@
     els.topbarTitle.textContent = NAV_META[name].title;
     document.title = `Relay · ${NAV_META[name].title}`;
     if (name === "home") renderHome();
+    else if (name === "connect-ai") {
+      renderConnectAi();
+      void ensureConnectAiLink();
+    }
     else if (name === "compose") renderCompose();
     else if (name === "email") void renderEmailScreen();
     else if (name === "queue") renderQueue();
@@ -3357,6 +3621,7 @@
       state.credentials = data.credentials ?? [];
       state.scheduler = data.scheduler ?? null;
       state.limits = data.limits ?? [];
+      state.mcp = data.mcp ?? state.mcp;
       renderChrome();
       renderTargets();
       if (state.screen === "queue") renderQueue();
@@ -3401,6 +3666,7 @@
   }
 
   async function logout() {
+    try { sessionStorage.removeItem(CONNECT_AI_LINK_KEY); } catch { /* storage can be disabled */ }
     try {
       await api("/api/logout", { method: "POST", body: {} });
     } catch {
@@ -3605,6 +3871,23 @@
       connectHelpToggle: $("#connectHelpToggle"),
       connectHelpPanel: $("#connectHelpPanel"),
       accountsNote: $("#accountsNote"),
+      connectAiStatus: $("#connectAiStatus"),
+      connectAiStatusText: $("#connectAiStatusText"),
+      connectAiGrid: $("#connectAiGrid"),
+      connectAiLinkEmpty: $("#connectAiLinkEmpty"),
+      connectAiLinkReady: $("#connectAiLinkReady"),
+      connectAiLinkTitle: $("#connectAiLinkTitle"),
+      connectAiLinkCopy: $("#connectAiLinkCopy"),
+      connectAiCreateBtn: $("#connectAiCreateBtn"),
+      connectAiUrl: $("#connectAiUrl"),
+      connectAiRevealBtn: $("#connectAiRevealBtn"),
+      connectAiCopyBtn: $("#connectAiCopyBtn"),
+      connectAiNewBtn: $("#connectAiNewBtn"),
+      connectAiGuideLink: $("#connectAiGuideLink"),
+      connectAiTestBtn: $("#connectAiTestBtn"),
+      connectAiTestResult: $("#connectAiTestResult"),
+      connectAiPrompts: $("#connectAiPrompts"),
+      connectAiSkipBtn: $("#connectAiSkipBtn"),
       dashActions: $("#dashActions"),
       dashStreak: $("#dashStreak"),
       dashTop: $("#dashTop"),
@@ -4286,6 +4569,34 @@
       try { sessionStorage.setItem("relayInAppDismissed", "1"); } catch { /* ignore */ }
       if (els.inAppBanner) els.inAppBanner.hidden = true;
     });
+    els.connectAiCreateBtn?.addEventListener("click", () => void ensureConnectAiLink({ force: true }));
+    els.connectAiNewBtn?.addEventListener("click", () => void ensureConnectAiLink({ force: true }));
+    els.connectAiCopyBtn?.addEventListener("click", () => void copyConnectAiLink());
+    els.connectAiRevealBtn?.addEventListener("click", () => {
+      state.mcpRevealed = !state.mcpRevealed;
+      renderConnectAi();
+    });
+    els.connectAiTestBtn?.addEventListener("click", () => void testConnectAiLink());
+    els.connectAiSkipBtn?.addEventListener("click", () => void dismissConnectAi());
+    els.connectAiGrid?.addEventListener("click", (event) => {
+      const open = event.target.closest("[data-ai-open]");
+      if (open) {
+        void openConnectAiProvider(open.dataset.aiOpen);
+        return;
+      }
+      const copy = event.target.closest("[data-ai-copy]");
+      if (copy) void copyConnectAiLink();
+    });
+    els.connectAiPrompts?.addEventListener("click", async (event) => {
+      const prompt = event.target.closest("[data-prompt]");
+      if (!prompt) return;
+      try {
+        await navigator.clipboard.writeText(prompt.dataset.prompt || prompt.textContent || "");
+        toast({ tone: "success", title: "Prompt copied", text: "Paste it into your AI to start." });
+      } catch {
+        toast({ tone: "info", title: "Copy unavailable", text: "Type the prompt into your AI." });
+      }
+    });
     els.connectHelpToggle?.addEventListener("click", () => {
       if (!els.connectHelpPanel) return;
       const open = els.connectHelpPanel.hidden;
@@ -4348,6 +4659,9 @@
   function applyRole(role) {
     state.role = role;
     document.body.dataset.role = role;
+    for (const node of document.querySelectorAll("[data-customer-only]")) {
+      node.hidden = role !== "customer";
+    }
     if (role === "customer") {
       const settingsNav = document.querySelector('[data-nav="settings"] .nav-label');
       if (settingsNav) settingsNav.textContent = "Profile";
@@ -4382,7 +4696,7 @@
       const initial = SCREENS.includes(hashScreen)
         ? hashScreen
         : state.role === "customer"
-          ? "compose"
+          ? connectAiNeedsOnboarding() ? "connect-ai" : "compose"
           : "home";
       setScreen(initial, { updateHash: false });
       handleAuthQuery();

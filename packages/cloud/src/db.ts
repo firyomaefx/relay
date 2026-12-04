@@ -386,6 +386,12 @@ export class CloudStore {
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS customer_invites_customer ON customer_invites(customer_id);
+      CREATE TABLE IF NOT EXISTS customer_mcp (
+        customer_id TEXT PRIMARY KEY REFERENCES customers(id),
+        verified_at TEXT,
+        dismissed_at TEXT,
+        last_checked_at TEXT
+      );
     `);
     const waitlistColumns = db.prepare("PRAGMA table_info(waitlist)").all() as Array<{ name: string }>;
     if (!waitlistColumns.some((column) => column.name === "phone")) {
@@ -1023,6 +1029,51 @@ export class CloudStore {
       new Date().toISOString(),
     );
     return dataDir;
+  }
+
+  getCustomerMcp(customerId: string): {
+    customerId: string;
+    verifiedAt: string | null;
+    dismissedAt: string | null;
+    lastCheckedAt: string | null;
+  } | null {
+    const row = this.db.prepare("SELECT * FROM customer_mcp WHERE customer_id = ?").get(customerId) as
+      | Record<string, unknown>
+      | undefined;
+    if (!row) return null;
+    return {
+      customerId: String(row.customer_id),
+      verifiedAt: row.verified_at == null ? null : String(row.verified_at),
+      dismissedAt: row.dismissed_at == null ? null : String(row.dismissed_at),
+      lastCheckedAt: row.last_checked_at == null ? null : String(row.last_checked_at),
+    };
+  }
+
+  markCustomerMcpVerified(customerId: string): void {
+    const now = new Date().toISOString();
+    this.db.prepare(
+      `INSERT INTO customer_mcp (customer_id, verified_at, dismissed_at, last_checked_at)
+       VALUES (?, ?, NULL, ?)
+       ON CONFLICT(customer_id) DO UPDATE SET verified_at = excluded.verified_at, dismissed_at = NULL, last_checked_at = excluded.last_checked_at`,
+    ).run(customerId, now, now);
+  }
+
+  markCustomerMcpDismissed(customerId: string): void {
+    const now = new Date().toISOString();
+    this.db.prepare(
+      `INSERT INTO customer_mcp (customer_id, verified_at, dismissed_at, last_checked_at)
+       VALUES (?, NULL, ?, NULL)
+       ON CONFLICT(customer_id) DO UPDATE SET dismissed_at = excluded.dismissed_at`,
+    ).run(customerId, now);
+  }
+
+  touchCustomerMcpChecked(customerId: string): void {
+    const now = new Date().toISOString();
+    this.db.prepare(
+      `INSERT INTO customer_mcp (customer_id, verified_at, dismissed_at, last_checked_at)
+       VALUES (?, NULL, NULL, ?)
+       ON CONFLICT(customer_id) DO UPDATE SET last_checked_at = excluded.last_checked_at`,
+    ).run(customerId, now);
   }
 
   getCustomerData(customerId: string): string | null {

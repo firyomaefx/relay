@@ -8,8 +8,8 @@
   <meta name="description" content="Relay publishing console." />
   <title>Relay</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css?v=20261204mobile2" />
-  <script src="/app.js?v=20261204mobile2" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261204connect1" />
+  <script src="/app.js?v=20261204connect1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -31,6 +31,15 @@
               </svg>
             </span>
             <span class="nav-label">Home</span>
+          </button>
+          <button class="nav-item" type="button" data-nav="connect-ai" data-customer-only hidden>
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3.5 13.7 8l4.5 1.7-4.5 1.7L12 16l-1.7-4.6L5.8 9.7 10.3 8z" />
+                <path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+              </svg>
+            </span>
+            <span class="nav-label">Connect AI</span>
           </button>
           <button class="nav-item" type="button" data-nav="compose">
             <span class="nav-icon" aria-hidden="true">
@@ -273,6 +282,79 @@
               <div class="card"><h3>Safe retry</h3><p>Retry only the platforms that failed. A post that already went out is never sent twice.</p></div>
             </div>
           </section>
+        </section>
+
+        <section class="screen" id="screen-connect-ai" data-screen="connect-ai" aria-labelledby="connectAiTitle" hidden>
+          <div class="connect-ai-shell">
+            <header class="connect-ai-hero">
+              <p class="eyebrow">Connect AI</p>
+              <h2 id="connectAiTitle" class="display">Your AI can run Relay<span class="display-dot">.</span></h2>
+              <p class="lede">One private link connects ChatGPT, Claude, Grok, Manus or any MCP-capable assistant. No install. No code.</p>
+              <div class="connect-ai-status" id="connectAiStatus" role="status" aria-live="polite">
+                <span class="connect-ai-status-dot" aria-hidden="true"></span>
+                <span id="connectAiStatusText">Preparing your private link…</span>
+              </div>
+            </header>
+
+            <section class="panel connect-ai-link-panel" aria-labelledby="connectAiLinkTitle">
+              <div class="connect-ai-link-head">
+                <div>
+                  <p class="panel-eyebrow">Your private link</p>
+                  <h3 id="connectAiLinkTitle">One link. Every assistant.</h3>
+                  <p id="connectAiLinkCopy">Relay makes the link when you arrive. Treat it like a password.</p>
+                </div>
+                <div class="connect-ai-link-actions" id="connectAiLinkEmpty">
+                  <button class="primary-btn" type="button" id="connectAiCreateBtn">Create my AI link</button>
+                </div>
+              </div>
+              <div class="connect-ai-link-ready" id="connectAiLinkReady" hidden>
+                <div class="connect-ai-url-row">
+                  <code id="connectAiUrl">https://cloud-mcp.duitpoket.fun/mcp?token=••••••</code>
+                  <button class="ghost-btn small" type="button" id="connectAiRevealBtn">Show</button>
+                </div>
+                <div class="connect-ai-url-actions">
+                  <button class="primary-btn" type="button" id="connectAiCopyBtn">Copy link</button>
+                  <button class="ghost-btn small" type="button" id="connectAiNewBtn">New link</button>
+                  <a class="ghost-btn small" id="connectAiGuideLink" href="/connect" target="_blank" rel="noopener noreferrer">Full guide</a>
+                </div>
+                <p class="connect-ai-warning">Anyone with this link can act as you in Relay. Do not post it publicly. A new link replaces the previous Connect AI link.</p>
+              </div>
+            </section>
+
+            <section class="connect-ai-providers" aria-labelledby="connectAiProvidersTitle">
+              <div class="connect-ai-section-head">
+                <div>
+                  <p class="panel-eyebrow">Pick your assistant</p>
+                  <h3 id="connectAiProvidersTitle">Connect in a few taps.</h3>
+                </div>
+                <p>Claude is prefilled. The others need one paste in their connector settings.</p>
+              </div>
+              <div class="connect-ai-grid" id="connectAiGrid"></div>
+            </section>
+
+            <section class="panel connect-ai-test-panel" aria-labelledby="connectAiTestTitle">
+              <div>
+                <p class="panel-eyebrow">Check it works</p>
+                <h3 id="connectAiTestTitle">Test the connection</h3>
+                <p>We ask Relay's MCP endpoint for its tool list. This proves the link works before your demo.</p>
+              </div>
+              <div class="connect-ai-test-actions">
+                <button class="primary-btn" type="button" id="connectAiTestBtn" disabled>Test connection</button>
+                <p id="connectAiTestResult" role="status" aria-live="polite"></p>
+              </div>
+            </section>
+
+            <section class="connect-ai-prompts" id="connectAiPrompts" hidden>
+              <p class="panel-eyebrow">Try asking</p>
+              <div class="connect-ai-prompt-grid">
+                <button type="button" class="connect-prompt" data-prompt="Show my Relay accounts.">“Show my Relay accounts.”</button>
+                <button type="button" class="connect-prompt" data-prompt="What is scheduled for this week?">“What’s scheduled this week?”</button>
+                <button type="button" class="connect-prompt" data-prompt="Draft a post for tomorrow and schedule it.">“Draft and schedule a post.”</button>
+              </div>
+            </section>
+
+            <button class="link-btn connect-ai-skip" type="button" id="connectAiSkipBtn">I’ll do this later</button>
+          </div>
         </section>
 
         <section class="screen" id="screen-compose" data-screen="compose" aria-labelledby="composeTitle">

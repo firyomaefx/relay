@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
 <title>Connect your MCP client · Relay Cloud</title>
 <meta name="description" content="Connect Cursor, Claude or any MCP client to Relay Cloud with one URL and your API key.">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
@@ -84,6 +85,21 @@
     .code{padding-right:64px}
     .core{padding:20px 16px}
   }
+
+  .ai-start{margin-top:34px}
+  .ai-title{font-family:"Sora",sans-serif;font-weight:500;font-size:22px;letter-spacing:-.035em;margin:0 0 5px}
+  .ai-sub{color:var(--dim);font-size:12px;margin:0 0 14px;max-width:720px}
+  .ai-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  @media(max-width:760px){.ai-grid{grid-template-columns:1fr}}
+  .ai-card{border:1px solid var(--line);border-radius:16px;padding:16px;background:linear-gradient(160deg,rgba(255,255,255,.045),rgba(255,255,255,.015));display:grid;gap:9px}
+  .ai-card-top{display:flex;align-items:center;gap:9px}
+  .ai-mark{width:30px;height:30px;border:1px solid var(--line);border-radius:9px;display:grid;place-items:center;font:700 12px "Sora",sans-serif;flex:none}
+  .ai-card h3{font-family:"Sora",sans-serif;font-size:14px;font-weight:600;margin:0}
+  .ai-badge{color:var(--mint);font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin:1px 0 0}
+  .ai-card p{color:var(--muted);font-size:11px;line-height:1.55;margin:0}
+  .ai-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:2px}
+  .ai-actions .install,.ai-actions .copy{position:static;min-height:36px;display:inline-flex;align-items:center;justify-content:center}
+  .ai-actions .install[aria-disabled="true"]{opacity:.5;pointer-events:none}
 </style>
 </head>
 <body><div class="wrap">
@@ -91,9 +107,9 @@
     <a class="brand" href="/"><img class="brand-lockup" src="/brand/relay-cloud-lockup-light.png" alt="Relay Cloud"></a>
     <div class="links"><a href="/">Home</a><a href="/pricing">Pricing</a><a href="/docs">Docs</a><a href="/about">About</a><a href="/login">Console</a><a href="https://cloud-mcp.duitpoket.fun/health">Status</a></div>
   </nav>
-  <span class="eyebrow">MCP connection guide</span>
-  <h1>Connect your agent to Relay Cloud.</h1>
-  <p class="lede">One remote MCP endpoint for Claude, ChatGPT, Codex, Cursor, Grok, DeepSeek and any MCP-capable client. Authentication is a customer API key or OAuth when the client requires it.</p>
+  <span class="eyebrow">AI connection guide</span>
+  <h1>Connect your AI assistant to Relay Cloud.</h1>
+  <p class="lede">One private link works with ChatGPT, Claude, Grok, Manus, Cursor, Codex or any MCP-capable AI. No install. No code. Advanced developers can still use an API key or OAuth.</p>
   <div class="badges"><span class="badge">Streamable HTTP</span><span class="badge">OAuth discovery</span><span class="badge">API-key bearer</span><span class="badge">No local install</span></div>
 
   <div class="personal" id="personal">
@@ -106,6 +122,33 @@
     <div><label for="apiKey">Your Relay Cloud API key</label><input id="apiKey" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="rly_..." spellcheck="false"><p>Stays in this browser. Fills every snippet below; never sent to this page.</p></div>
     <a id="cursorInstall" class="install disabled" href="/connect" aria-disabled="true">Install in Cursor <span>↗</span></a>
   </div>
+
+  <section class="ai-start" id="aiStart" aria-labelledby="aiStartTitle">
+    <h2 class="ai-title" id="aiStartTitle">Connect your AI assistant</h2>
+    <p class="ai-sub">One private link works with ChatGPT, Claude, Grok, Manus and any MCP-capable AI. No install. No code. If you do not have a link yet, create one in the Relay console under <b>Connect AI</b>.</p>
+    <div class="ai-grid">
+      <article class="ai-card">
+        <div class="ai-card-top"><span class="ai-mark">C</span><div><h3>Claude</h3><p class="ai-badge">Fastest · 1 tap</p></div></div>
+        <p>Adds Relay to Claude with the name and link prefilled. Tap Add/Connect; choose <b>No sign in</b> if asked.</p>
+        <div class="ai-actions"><a class="install" id="aiClaude" href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">Add to Claude <span>↗</span></a><button class="copy" data-ai-copy type="button">Copy link</button></div>
+      </article>
+      <article class="ai-card">
+        <div class="ai-card-top"><span class="ai-mark">G</span><div><h3>ChatGPT</h3><p class="ai-badge">3 steps</p></div></div>
+        <p>Enable Developer mode in Settings → Security and sign-in. Then Plugins → + → Add custom MCP server; paste the link and choose <b>No authentication</b>.</p>
+        <div class="ai-actions"><a class="install" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT <span>↗</span></a><button class="copy" data-ai-copy type="button">Copy link</button></div>
+      </article>
+      <article class="ai-card">
+        <div class="ai-card-top"><span class="ai-mark">X</span><div><h3>Grok</h3><p class="ai-badge">3 steps</p></div></div>
+        <p>Open Connectors → New Connector → Custom. Paste the link. Complete sign-in only if Grok asks; the link already contains your Relay credential.</p>
+        <div class="ai-actions"><a class="install" href="https://grok.com/connectors" target="_blank" rel="noopener noreferrer">Open Grok <span>↗</span></a><button class="copy" data-ai-copy type="button">Copy link</button></div>
+      </article>
+      <article class="ai-card">
+        <div class="ai-card-top"><span class="ai-mark">M</span><div><h3>Manus</h3><p class="ai-badge">3 steps</p></div></div>
+        <p>Open Settings → Integrations → Custom MCP Servers → Add Server. Choose HTTP/streamable HTTP, paste the link, and save.</p>
+        <div class="ai-actions"><a class="install" href="https://manus.im/" target="_blank" rel="noopener noreferrer">Open Manus <span>↗</span></a><button class="copy" data-ai-copy type="button">Copy link</button></div>
+      </article>
+    </div>
+  </section>
 
   <div class="grid">
     <article class="bezel"><div class="core">
@@ -156,6 +199,13 @@ Header: Authorization: Bearer <span class="key">&lt;customer-api-key&gt;</span><
     </div></article>
 
     <article class="bezel"><div class="core">
+      <h2>Manus</h2><p class="sub">Custom MCP, direct configuration</p>
+      <div class="code"><button class="copy">Copy</button><code>URL: <span class="url">https://cloud-mcp.duitpoket.fun/mcp</span>
+Auth: no header needed when the private token URL is used</code></div>
+      <p class="sub" style="margin:10px 0 0">Settings → Integrations → Custom MCP Servers → Add Server.</p>
+    </div></article>
+
+    <article class="bezel"><div class="core">
       <h2>Hermes, OpenClaw, DeepSeek, Muse</h2><p class="sub">Any MCP client with HTTP transport</p>
       <div class="code"><button class="copy">Copy</button><code>Transport: Streamable HTTP
 URL: <span class="url">https://cloud-mcp.duitpoket.fun/mcp</span>
@@ -180,47 +230,7 @@ Auth: Bearer <span class="key">&lt;customer-api-key&gt;</span></code></div>
 
   <footer><span>Relay Cloud · <a href="/pricing">pricing</a></span><span><a href="https://cloud-mcp.duitpoket.fun/health">cloud status</a> · <a href="/login">console</a></span></footer>
 </div>
-<script>
-document.querySelectorAll(".copy").forEach((button) => {
-  button.addEventListener("click", async () => {
-    const text = button.parentElement.querySelector("code").innerText;
-    try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
-    catch { button.textContent = "Select"; }
-    setTimeout(() => { button.textContent = "Copy"; }, 1600);
-  });
-});
-const params = new URLSearchParams(location.search);
-const personalToken = params.get("token");
-const mcpBase = "https://cloud-mcp.duitpoket.fun/mcp";
-if (personalToken) {
-  const personalUrl = `${mcpBase}?token=${encodeURIComponent(personalToken)}`;
-  document.getElementById("personal").style.display = "block";
-  document.getElementById("keybar").style.display = "none";
-  document.getElementById("personalUrl").textContent = personalUrl;
-  const cursor = document.getElementById("personalCursor");
-  cursor.href = `cursor://anysphere.cursor-deeplink/mcp/install?name=relay-cloud&config=${encodeURIComponent(btoa(JSON.stringify({ url: personalUrl })))}`;
-  document.getElementById("personalCopy").addEventListener("click", async () => {
-    await navigator.clipboard.writeText(personalUrl).catch(() => undefined);
-    document.getElementById("personalCopy").textContent = "Copied";
-  });
-}
-const keyInput = document.getElementById("apiKey");
-const install = document.getElementById("cursorInstall");
-function setKey() {
-  const key = keyInput.value.trim();
-  document.querySelectorAll("code .key").forEach((node) => { node.textContent = key || "<customer-api-key>"; });
-  install.classList.toggle("disabled", !key);
-  install.setAttribute("aria-disabled", key ? "false" : "true");
-  if (key) {
-    const config = { url: "https://cloud-mcp.duitpoket.fun/mcp", headers: { Authorization: `Bearer ${key}` } };
-    install.href = `cursor://anysphere.cursor-deeplink/mcp/install?name=relay-cloud&config=${encodeURIComponent(btoa(JSON.stringify(config)))}`;
-  } else {
-    install.href = "/connect";
-  }
-}
-keyInput?.addEventListener("input", setKey);
-setKey();
-</script>
+<script src="/connect.js?v=20261204connect1"></script>
 </body>
 </html>
 

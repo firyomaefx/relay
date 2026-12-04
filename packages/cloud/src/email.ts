@@ -334,7 +334,7 @@ export function customerSetupEmail(input: { name: string; setupUrl: string }): E
     "",
     "This link expires in 7 days and can be used once.",
     "",
-    "After setup you can schedule social posts, use the Email tab for Brevo promos and inbound replies, and add your own DeepSeek key for Threads auto-reply.",
+    "After setup, Relay opens Connect AI. One private link lets ChatGPT, Claude, Grok, Manus or any MCP-capable assistant use Relay for you.",
     "",
     "— Relay",
   ].join("\n");
@@ -345,7 +345,7 @@ export function customerSetupEmail(input: { name: string; setupUrl: string }): E
     html: layout("Set up your account.", `<p style="margin:0 0 12px">Hi ${escapeHtml(name)},</p>
       <p style="margin:0 0 12px">Your Relay Cloud account is approved. Set your password to sign in:</p>
       <p style="margin:0 0 16px"><a href="${escapeHtml(url)}" style="display:inline-block;background:#18211c;color:#fff;text-decoration:none;padding:12px 18px;border-radius:999px;font-weight:700">Set my password</a></p>
-      <p style="margin:0 0 12px;color:#68736c;font-size:14px">After setup: connect platforms, open the <strong>Email</strong> tab for Brevo scheduling, and add your DeepSeek key under Settings for Threads auto-reply.</p>
+      <p style="margin:0 0 12px;color:#68736c;font-size:14px">After setup, Relay opens <strong>Connect AI</strong>. One private link connects ChatGPT, Claude, Grok, Manus or any MCP-capable assistant. You can also connect social platforms and use the Email tab.</p>
       <p style="margin:0;color:#68736c;font-size:13px">This link expires in 7 days and can be used once.</p>`),
   };
 }
@@ -522,8 +522,8 @@ export function customerWelcomeEmail(input: {
   const loginUrl = `${consoleUrl}/login`;
   const topupUrl = (input.topupUrl?.trim() || `${consoleUrl}/topup`).replace(/\/+$/, "");
   const connectBlock = input.connectUrl
-    ? `\n\nConnect Cursor or ChatGPT to Relay MCP:\n${input.connectUrl}\n`
-    : `\n\nMCP connection guide: ${consoleUrl}/connect\n`;
+    ? `\n\nConnect your AI assistant (ChatGPT, Claude, Grok, Manus or any MCP-capable AI):\n${input.connectUrl}\n`
+    : `\n\nConnect AI: ${consoleUrl}/#connect-ai\n`;
   const text = [
     `Hi ${name},`,
     "",
@@ -533,6 +533,7 @@ export function customerWelcomeEmail(input: {
     connectBlock.trim(),
     "",
     "Quick start:",
+    "· Open Connect AI for ChatGPT, Claude, Grok or Manus",
     "· Connect X, Threads, or other platforms under Accounts",
     "· Queue posts or schedule from the composer",
     "· Email tab: Brevo library, scheduled sends, and inbound promo replies",
@@ -543,9 +544,9 @@ export function customerWelcomeEmail(input: {
     "",
     "— Relay",
   ].join("\n");
-  const connectHtml = input.connectUrl
-    ? `<p style="margin:0 0 12px"><a href="${escapeHtml(input.connectUrl)}" style="color:#1e6b4f">Open your MCP connect link</a> (treat it like a password).</p>`
-    : `<p style="margin:0 0 12px"><a href="${escapeHtml(`${consoleUrl}/connect`)}" style="color:#1e6b4f">Connect ChatGPT or Cursor via MCP</a></p>`;
+  const connectHtml = `<p style="margin:0 0 12px"><a href="${escapeHtml(`${consoleUrl}/#connect-ai`)}" style="display:inline-block;background:#1e6b4f;color:#fff;text-decoration:none;padding:12px 18px;border-radius:999px;font-weight:700">Connect your AI assistant</a></p>
+    <p style="margin:0 0 12px;color:#68736c;font-size:13px">One private link works with ChatGPT, Claude, Grok, Manus or any MCP-capable AI.</p>
+    ${input.connectUrl ? `<p style="margin:0 0 12px"><a href="${escapeHtml(input.connectUrl)}" style="color:#1e6b4f">Advanced: open your direct MCP link</a> (treat it like a password).</p>` : ""}`;
   return {
     to: "",
     subject: "Welcome to Relay Cloud",
