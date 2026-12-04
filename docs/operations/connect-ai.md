@@ -4,21 +4,18 @@
 
 After approval and password setup, a customer is routed to **Connect AI** (`/#connect-ai`).
 
-The screen:
+The screen is a three-step wizard:
 
-1. Creates a private Relay connection link automatically.
-2. Shows one masked URL with **Copy link**, **Show**, **New link** and **Full guide**.
-3. Offers provider shortcuts:
-   - **Claude** — prefilled custom-connector link; fastest path.
-   - **ChatGPT** — Developer mode → Add custom MCP server → paste URL → No authentication.
-   - **Grok** — Connectors → New Connector → Custom → paste URL.
-   - **Manus** — Settings → Integrations → Custom MCP Servers → Add Server.
-   - **Any other AI** — paste the same URL as a remote Streamable HTTP MCP server.
-4. Offers **Test connection**, which calls the MCP endpoint's `initialize` + `tools/list` and shows the tool count.
-5. Shows example prompts after verification.
-6. Allows **I’ll do this later** to dismiss onboarding.
+1. **Choose AI** — Claude, ChatGPT, Grok, Manus, or “another AI”.
+2. **Add Relay** — only the selected provider is shown, with 2–3 plain-language steps and one primary button:
+   - Claude: **Add Relay to Claude**
+   - ChatGPT / Grok / Manus: **Copy link & open …**
+   - Other: **Copy link**
+3. **Test** — one **Test connection** button; success shows a green card, tool count and example prompts.
 
-The link is a capability URL. Anyone with it can act as the customer, so the UI warns, masks it, and supports rotation.
+The private link is created automatically in the background. It is not shown above the fold; it lives under **Technical details**, with Copy, Show, Create a new link and the full guide.
+
+The link is a capability URL. Anyone with it can act as the customer, so the UI warns, masks it, and supports rotation. Creating a new link replaces the previous Connect AI link.
 
 ## Provider notes
 
@@ -32,11 +29,11 @@ The link is a capability URL. Anyone with it can act as the customer, so the UI 
 1. Approve the demo customer in the operator console.
 2. Open the setup email and set the password.
 3. The console lands on **Connect AI**.
-4. Wait for “Link ready”.
-5. Click **Add to Claude**, then Add/Connect, then No sign in if asked.
+4. Choose **Claude**.
+5. Click **Add Relay to Claude**, then Add/Connect, then No sign in if asked.
 6. Return to Relay and click **Test connection**; expect a green tool count.
 7. Ask Claude: “Show my Relay accounts.” Then: “Draft a post for tomorrow and schedule it.”
-8. Return to the Connect AI screen and show that the same link is used by ChatGPT, Grok and Manus cards.
+8. Return to the Connect AI screen and show that the same flow applies to ChatGPT, Grok and Manus.
 
 ## Pre-flight
 

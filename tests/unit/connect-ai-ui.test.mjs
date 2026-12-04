@@ -17,6 +17,12 @@ const email = await read("packages/cloud/src/email.ts");
 test("Connect AI screen and provider cards are present", () => {
   assert.match(html, /data-nav="connect-ai"/);
   assert.match(html, /id="screen-connect-ai"/);
+  assert.match(html, /id="connectAiProgress"/);
+  assert.match(html, /id="connectAiStepChoose"/);
+  assert.match(html, /id="connectAiStepConnect"/);
+  assert.match(html, /id="connectAiStepDone"/);
+  assert.match(html, /id="connectAiChoiceGrid"/);
+  assert.match(html, /id="connectAiPrimaryBtn"/);
   assert.match(html, /id="connectAiUrl"/);
   assert.match(html, /id="connectAiTestBtn"/);
   assert.match(js, /CONNECT_AI_PROVIDERS/);
@@ -24,7 +30,9 @@ test("Connect AI screen and provider cards are present", () => {
   assert.match(js, /chatgpt\.com/);
   assert.match(js, /grok\.com\/connectors/);
   assert.match(js, /manus\.im/);
-  assert.match(css, /\.connect-ai-grid/);
+  assert.match(css, /\.connect-wizard/);
+  assert.match(css, /\.connect-choice\b/);
+  assert.match(css, /\.connect-progress/);
 });
 
 test("customer onboarding routes to Connect AI and can be dismissed", () => {
@@ -35,6 +43,18 @@ test("customer onboarding routes to Connect AI and can be dismissed", () => {
   assert.match(setup, /\/\?welcome=1/);
   assert.match(email, /Connect your AI assistant/);
   assert.match(email, /\/#connect-ai/);
+});
+
+test("Connect AI is a three-step wizard with plain-language provider help", () => {
+  assert.match(html, /1<\/b> Choose AI/);
+  assert.match(html, /2<\/b> Add Relay/);
+  assert.match(html, /3<\/b> Test/);
+  assert.match(html, /Use another AI/);
+  assert.match(js, /Copy link & open ChatGPT/);
+  assert.match(js, /Copy link & open Grok/);
+  assert.match(js, /Copy link & open Manus/);
+  assert.match(js, /If Claude asks, choose No sign in/);
+  assert.match(js, /data-ai-choice/);
 });
 
 test("public guide has AI-first cards and does not leak the token by referrer", () => {

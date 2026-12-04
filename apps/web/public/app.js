@@ -175,6 +175,11 @@
     mcpRevealed: false,
     mcpChecking: false,
     mcpToolCount: 0,
+    connectAiStep: null,
+    connectAiProvider: "claude",
+    connectAiTesting: false,
+    connectAiTestMessage: "",
+    connectAiTestTone: "",
     screen: "compose",
     seeded: false,
     selected: new Set(),
@@ -2311,43 +2316,66 @@
       id: "claude",
       name: "Claude",
       mark: "C",
-      badge: "Fastest · 1 tap",
-      description: "Opens Claude with Relay already named and linked. Tap Add, then choose No sign in if asked.",
-      action: "Add to Claude",
+      badge: "Recommended · fastest",
+      benefit: "Relay opens already filled in.",
+      steps: ["Click Add Relay to Claude.", "In Claude, click Add or Connect.", "If Claude asks, choose No sign in."],
+      primary: "Add Relay to Claude",
+      action: "claude",
+      openUrl: "",
     },
     {
       id: "chatgpt",
       name: "ChatGPT",
       mark: "G",
-      badge: "3 steps",
-      description: "Turn on Developer mode, add a custom MCP server, and paste the link with No authentication.",
-      action: "Open ChatGPT",
+      badge: "Most popular",
+      benefit: "Paste one link in ChatGPT.",
+      steps: [
+        "Click Copy link & open ChatGPT.",
+        "In ChatGPT: Settings → Security and sign-in → turn on Developer mode.",
+        "Plugins → + → Add custom MCP server. Paste the link and choose No authentication.",
+      ],
+      primary: "Copy link & open ChatGPT",
+      action: "open",
+      openUrl: "https://chatgpt.com/",
     },
     {
       id: "grok",
       name: "Grok",
       mark: "X",
       badge: "3 steps",
-      description: "Open Connectors, choose Custom, and paste the link. Complete OAuth only if Grok asks.",
-      action: "Open Grok",
+      benefit: "Paste one link in Grok Connectors.",
+      steps: ["Click Copy link & open Grok.", "Open Connectors → New Connector → Custom.", "Paste the link. Complete sign-in only if Grok asks."],
+      primary: "Copy link & open Grok",
+      action: "open",
+      openUrl: "https://grok.com/connectors",
     },
     {
       id: "manus",
       name: "Manus",
       mark: "M",
       badge: "3 steps",
-      description: "Open Settings → Integrations → Custom MCP Servers, add the link, and save.",
-      action: "Open Manus",
+      benefit: "Paste one link in Manus integrations.",
+      steps: ["Click Copy link & open Manus.", "Open Settings → Integrations → Custom MCP Servers → Add Server.", "Paste the link and save."],
+      primary: "Copy link & open Manus",
+      action: "open",
+      openUrl: "https://manus.im/",
     },
     {
-      id: "any",
-      name: "Any other AI",
+      id: "other",
+      name: "Another AI",
       mark: "AI",
-      badge: "Streamable HTTP",
-      description: "Paste the same link as a remote MCP server. It already contains the credential.",
-      action: "Copy link",
+      badge: "Any MCP client",
+      benefit: "Paste the link into any remote MCP client.",
+      steps: ["Copy the Relay link.", "Open your AI's remote MCP server settings.", "Paste the link and save."],
+      primary: "Copy link",
+      action: "copy",
+      openUrl: "",
     },
   ];
+
+  function connectAiProvider(id) {
+    return CONNECT_AI_PROVIDERS.find((entry) => entry.id === id) ?? CONNECT_AI_PROVIDERS[0];
+  }
 
   function restoreConnectAiLink() {
     if (state.mcpLink) return;
@@ -2363,71 +2391,105 @@
     return state.role === "customer" && !state.mcp?.verifiedAt && !state.mcp?.dismissedAt;
   }
 
-  function connectAiStatusTone() {
-    if (state.mcp?.verifiedAt) return "ready";
-    if (state.mcpChecking) return "loading";
-    if (state.mcpError) return "error";
-    if (state.mcpLink) return "ready";
-    return "loading";
+  function connectAiSetStep(step) {
+    state.connectAiStep = step;
+    renderConnectAi();
   }
 
   function renderConnectAi() {
-    if (!els.connectAiGrid) return;
+    if (!els.connectAiChoiceGrid) return;
     restoreConnectAiLink();
+    if (!state.connectAiStep) state.connectAiStep = state.mcp?.verifiedAt ? "done" : "choose";
+    if (state.connectAiStep === "done" && !state.mcp?.verifiedAt) state.connectAiStep = "choose";
+    const step = state.connectAiStep;
+    const provider = connectAiProvider(state.connectAiProvider);
     const link = state.mcpLink;
     const verified = Boolean(state.mcp?.verifiedAt);
-    const statusTone = connectAiStatusTone();
-    if (els.connectAiStatus) els.connectAiStatus.dataset.tone = statusTone;
+
+    const progress = ["choose", "connect", "done"];
+    const activeIndex = progress.indexOf(step);
+    if (els.connectAiProgress) {
+      for (const item of els.connectAiProgress.querySelectorAll("[data-step]")) {
+        const index = progress.indexOf(item.dataset.step);
+        item.dataset.state = index < activeIndex ? "done" : index === activeIndex ? "active" : "todo";
+        if (index === activeIndex) item.setAttribute("aria-current", "step");
+        else item.removeAttribute("aria-current");
+      }
+    }
+
     if (els.connectAiStatusText) {
-      if (verified) els.connectAiStatusText.textContent = `Connected${state.mcpToolCount ? ` · ${state.mcpToolCount} Relay tools ready` : ""}`;
-      else if (state.mcpChecking) els.connectAiStatusText.textContent = "Creating your private link…";
+      if (!state.mcp) els.connectAiStatusText.textContent = "Relay Cloud account required.";
+      else if (verified) els.connectAiStatusText.textContent = step === "choose" ? "Connected. Choose another AI to add." : "Connected.";
+      else if (state.mcpChecking) els.connectAiStatusText.textContent = "Preparing your secure link…";
       else if (state.mcpError) els.connectAiStatusText.textContent = state.mcpError;
-      else if (link) els.connectAiStatusText.textContent = "Link ready — pick your assistant below.";
-      else els.connectAiStatusText.textContent = verified ? "Connection saved." : "Preparing your private link…";
+      else if (link) els.connectAiStatusText.textContent = "Secure link ready.";
+      else els.connectAiStatusText.textContent = "Preparing your secure link…";
     }
-    if (els.connectAiLinkEmpty) els.connectAiLinkEmpty.hidden = Boolean(link);
-    if (els.connectAiLinkReady) els.connectAiLinkReady.hidden = !link;
-    if (els.connectAiLinkTitle) els.connectAiLinkTitle.textContent = link ? "Your link is ready." : verified ? "Create a link for another device." : "One link. Every assistant.";
-    if (els.connectAiLinkCopy) {
-      els.connectAiLinkCopy.textContent = link
-        ? "Copy it, or use a shortcut below. Treat it like a password."
-        : verified
-          ? "Your connection is already saved. Create a fresh link when you want to add another assistant."
-          : "Relay creates the link when you arrive. You do not need an API key or any setup.";
+    if (els.connectAiOwnerNote) els.connectAiOwnerNote.hidden = state.role !== "operator";
+    if (els.connectAiError) {
+      const message = !state.mcp ? "Connect AI is available to Relay Cloud accounts." : state.mcpError || "";
+      els.connectAiError.textContent = message;
+      els.connectAiError.hidden = !message;
     }
+
+    if (els.connectAiStepChoose) els.connectAiStepChoose.hidden = step !== "choose";
+    if (els.connectAiStepConnect) els.connectAiStepConnect.hidden = step !== "connect";
+    if (els.connectAiStepDone) els.connectAiStepDone.hidden = step !== "done";
+
+    if (els.connectAiChoiceGrid) {
+      els.connectAiChoiceGrid.innerHTML = CONNECT_AI_PROVIDERS.filter((entry) => entry.id !== "other").map((entry) => `
+        <button class="connect-choice" type="button" data-ai-choice="${entry.id}" data-selected="${provider.id === entry.id}" aria-pressed="${provider.id === entry.id}">
+          <span class="connect-choice-top">
+            <span class="connect-choice-mark" aria-hidden="true">${escapeHtml(entry.mark)}</span>
+            <span>
+              <h4>${escapeHtml(entry.name)}</h4>
+              <p class="connect-choice-badge">${escapeHtml(entry.badge)}</p>
+            </span>
+          </span>
+          <p>${escapeHtml(entry.benefit)}</p>
+        </button>`).join("");
+    }
+
+    if (step === "connect") {
+      if (els.connectAiProviderMark) els.connectAiProviderMark.textContent = provider.mark;
+      if (els.connectAiProviderTitle) els.connectAiProviderTitle.textContent = provider.id === "other" ? "Add Relay to your AI" : `Add Relay to ${provider.name}`;
+      if (els.connectAiProviderBadge) els.connectAiProviderBadge.textContent = provider.badge;
+      if (els.connectAiProviderCopy) {
+        els.connectAiProviderCopy.textContent = !link
+          ? verified
+            ? "Your connection is saved. Open Technical details to create a link for another AI."
+            : "Creating your secure link…"
+          : provider.id === "claude"
+            ? "Relay is already filled in. This takes two taps."
+            : "The link is copied when you use the button below.";
+      }
+      if (els.connectAiProviderSteps) {
+        els.connectAiProviderSteps.innerHTML = provider.steps.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+      }
+      if (els.connectAiPrimaryBtn) {
+        els.connectAiPrimaryBtn.textContent = provider.primary;
+        els.connectAiPrimaryBtn.disabled = !link || state.mcpChecking;
+      }
+      if (els.connectAiCopyBtn) els.connectAiCopyBtn.disabled = !link;
+      if (els.connectAiTestBtn) els.connectAiTestBtn.disabled = !link || state.mcpChecking || state.connectAiTesting;
+      if (els.connectAiTestResult) {
+        els.connectAiTestResult.dataset.tone = state.connectAiTestTone || "";
+        els.connectAiTestResult.textContent = state.connectAiTestMessage || "";
+      }
+    }
+
+    if (step === "done") {
+      const doneName = provider.id === "other" ? "Your AI" : provider.name;
+      if (els.connectAiDoneTitle) els.connectAiDoneTitle.textContent = `${doneName} is connected.`;
+      if (els.connectAiDoneCopy) els.connectAiDoneCopy.textContent = `Relay is ready. Try one of these in ${doneName}.`;
+      if (els.connectAiDoneTools) els.connectAiDoneTools.textContent = state.mcpToolCount ? `${state.mcpToolCount} Relay tools ready.` : "";
+    }
+
     if (link) {
       const masked = link.url.replace(/token=[^&]+/, "token=••••••");
       if (els.connectAiUrl) els.connectAiUrl.textContent = state.mcpRevealed ? link.url : masked;
       if (els.connectAiRevealBtn) els.connectAiRevealBtn.textContent = state.mcpRevealed ? "Hide" : "Show";
       if (els.connectAiGuideLink) els.connectAiGuideLink.href = link.guideUrl || "/connect";
-    }
-    if (els.connectAiCreateBtn) {
-      els.connectAiCreateBtn.disabled = state.mcpChecking;
-      els.connectAiCreateBtn.textContent = state.mcpChecking ? "Creating…" : verified ? "Create new link" : "Create my AI link";
-    }
-    if (els.connectAiTestBtn) {
-      els.connectAiTestBtn.disabled = !link || state.mcpChecking;
-      els.connectAiTestBtn.textContent = state.mcpChecking ? "Testing…" : "Test connection";
-    }
-    if (els.connectAiPrompts) els.connectAiPrompts.hidden = !verified;
-    if (els.connectAiGrid) {
-      els.connectAiGrid.innerHTML = CONNECT_AI_PROVIDERS.map((provider) => {
-        const locked = !link;
-        return `<article class="connect-provider" data-provider="${provider.id}" data-locked="${locked}">
-          <div class="connect-provider-top">
-            <span class="connect-provider-mark" aria-hidden="true">${escapeHtml(provider.mark)}</span>
-            <div>
-              <h4>${escapeHtml(provider.name)}</h4>
-              <p class="connect-provider-badge">${escapeHtml(provider.badge)}</p>
-            </div>
-          </div>
-          <p>${escapeHtml(provider.description)}</p>
-          <div class="connect-provider-actions">
-            <button class="primary-btn" type="button" data-ai-open="${provider.id}" ${locked ? "disabled" : ""}>${escapeHtml(provider.action)}</button>
-            ${provider.id === "any" ? "" : `<button class="ghost-btn" type="button" data-ai-copy="${provider.id}" ${locked ? "disabled" : ""}>Copy link</button>`}
-          </div>
-        </article>`;
-      }).join("");
     }
   }
 
@@ -2464,6 +2526,16 @@
     }
   }
 
+  function selectConnectAiProvider(id) {
+    state.connectAiProvider = id;
+    state.connectAiTestMessage = "";
+    state.connectAiTestTone = "";
+    state.connectAiStep = "connect";
+    renderConnectAi();
+    window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
+    if (!state.mcpLink && !state.mcp?.verifiedAt) void ensureConnectAiLink();
+  }
+
   function connectAiDeepLink(url) {
     return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent("Relay Cloud")}&connectorUrl=${encodeURIComponent(url)}`;
   }
@@ -2471,39 +2543,50 @@
   async function copyConnectAiLink({ quiet = false } = {}) {
     const url = state.mcpLink?.url;
     if (!url) {
-      toast({ tone: "info", title: "Create the link first", text: "Relay has not made your link yet." });
+      if (!quiet) toast({ tone: "info", title: "Link not ready", text: "Wait a moment, then try again." });
       return false;
     }
     try {
       await navigator.clipboard.writeText(url);
-      if (!quiet) toast({ tone: "success", title: "Link copied", text: "Paste it into your AI connector." });
+      if (!quiet) toast({ tone: "success", title: "Link copied", text: "Paste it into your AI." });
       return true;
     } catch {
-      if (!quiet) toast({ tone: "info", title: "Copy unavailable", text: "Use Show, then select the link manually." });
+      if (els.connectAiTech) els.connectAiTech.open = true;
+      if (!quiet) toast({ tone: "info", title: "Copy blocked", text: "Open Technical details and copy the link there." });
       return false;
     }
   }
 
-  async function openConnectAiProvider(providerId) {
-    const provider = CONNECT_AI_PROVIDERS.find((entry) => entry.id === providerId);
-    if (!provider || !state.mcpLink) return;
-    if (providerId === "any") {
-      await copyConnectAiLink();
+  async function connectAiPrimaryAction() {
+    const provider = connectAiProvider(state.connectAiProvider);
+    if (!state.mcpLink) {
+      if (state.mcp?.verifiedAt) {
+        if (els.connectAiTech) els.connectAiTech.open = true;
+        toast({ tone: "info", title: "Link needed", text: "Create a new link under Technical details to add another AI." });
+      } else {
+        await ensureConnectAiLink({ force: true });
+      }
       return;
     }
-    const copied = await copyConnectAiLink({ quiet: true });
-    if (providerId === "claude") {
+    if (provider.action === "claude") {
       window.open(connectAiDeepLink(state.mcpLink.url), "_blank", "noopener,noreferrer");
-      toast({ tone: "success", title: "Opening Claude", text: copied ? "Link copied too. Tap Add/Connect, then choose No sign in if asked." : "Tap Add/Connect, then choose No sign in if asked." });
+      toast({ tone: "success", title: "Opening Claude", text: "Click Add or Connect, then choose No sign in if asked." });
       return;
     }
-    const targets = {
-      chatgpt: "https://chatgpt.com/",
-      grok: "https://grok.com/connectors",
-      manus: "https://manus.im/",
-    };
-    window.open(targets[providerId], "_blank", "noopener,noreferrer");
-    toast({ tone: "success", title: `Opening ${provider.name}`, text: copied ? "Link copied. Paste it in the connector screen." : "Copy the link from this page, then paste it in the connector screen." });
+    if (provider.action === "open") {
+      const copyPromise = navigator.clipboard?.writeText
+        ? navigator.clipboard.writeText(state.mcpLink.url).catch(() => false)
+        : Promise.resolve(false);
+      window.open(provider.openUrl, "_blank", "noopener,noreferrer");
+      const copied = await copyPromise;
+      toast({
+        tone: copied ? "success" : "info",
+        title: `Opening ${provider.name}`,
+        text: copied ? "Link copied. Paste it in the connector screen." : "Copy the link from Technical details, then paste it.",
+      });
+      return;
+    }
+    await copyConnectAiLink();
   }
 
   async function testConnectAiLink() {
@@ -2511,41 +2594,38 @@
     if (!url) return;
     const token = new URL(url).searchParams.get("token") || "";
     if (!token) return;
-    state.mcpChecking = true;
-    if (els.connectAiTestResult) {
-      els.connectAiTestResult.dataset.tone = "";
-      els.connectAiTestResult.textContent = "Checking the MCP handshake…";
-    }
+    state.connectAiTesting = true;
+    state.connectAiTestMessage = "Checking…";
+    state.connectAiTestTone = "";
     renderConnectAi();
     try {
       const result = await api("/api/mcp/connection/verify", { method: "POST", body: { token } });
       if (result.ok) {
         state.mcpToolCount = Number(result.toolCount) || 0;
-        state.mcp = {
-          ...(state.mcp ?? {}),
-          verifiedAt: new Date().toISOString(),
-          dismissedAt: null,
-        };
-        if (els.connectAiTestResult) {
-          els.connectAiTestResult.dataset.tone = "ok";
-          els.connectAiTestResult.textContent = `Connected — ${state.mcpToolCount} Relay tools ready.`;
-        }
-        toast({ tone: "success", title: "Connection verified", text: "Your AI can reach Relay now." });
+        state.mcp = { ...(state.mcp ?? {}), verifiedAt: new Date().toISOString(), dismissedAt: null };
+        state.connectAiStep = "done";
+        state.connectAiTestMessage = "";
+        toast({ tone: "success", title: "Connected", text: "Your AI can use Relay now." });
       } else {
-        if (els.connectAiTestResult) {
-          els.connectAiTestResult.dataset.tone = "error";
-          els.connectAiTestResult.textContent = result.error || "The test did not finish. Check the link and try again.";
-        }
+        state.connectAiTestTone = "error";
+        state.connectAiTestMessage = result.error || "Not connected yet. Check that you pasted the link and saved, then try again.";
       }
     } catch (error) {
-      if (els.connectAiTestResult) {
-        els.connectAiTestResult.dataset.tone = "error";
-        els.connectAiTestResult.textContent = error.message || "The test did not finish.";
-      }
+      state.connectAiTestTone = "error";
+      state.connectAiTestMessage = error.message || "Not connected yet. Try again.";
     } finally {
-      state.mcpChecking = false;
+      state.connectAiTesting = false;
       renderConnectAi();
     }
+  }
+
+  function resetConnectAi() {
+    state.connectAiProvider = "claude";
+    state.connectAiTestMessage = "";
+    state.connectAiTestTone = "";
+    state.connectAiStep = "choose";
+    renderConnectAi();
+    window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
   }
 
   async function dismissConnectAi() {
@@ -3877,20 +3957,34 @@
       accountsNote: $("#accountsNote"),
       connectAiStatus: $("#connectAiStatus"),
       connectAiStatusText: $("#connectAiStatusText"),
-      connectAiGrid: $("#connectAiGrid"),
-      connectAiLinkEmpty: $("#connectAiLinkEmpty"),
-      connectAiLinkReady: $("#connectAiLinkReady"),
-      connectAiLinkTitle: $("#connectAiLinkTitle"),
-      connectAiLinkCopy: $("#connectAiLinkCopy"),
-      connectAiCreateBtn: $("#connectAiCreateBtn"),
-      connectAiUrl: $("#connectAiUrl"),
-      connectAiRevealBtn: $("#connectAiRevealBtn"),
+      connectAiOwnerNote: $("#connectAiOwnerNote"),
+      connectAiError: $("#connectAiError"),
+      connectAiProgress: $("#connectAiProgress"),
+      connectAiStepChoose: $("#connectAiStepChoose"),
+      connectAiStepConnect: $("#connectAiStepConnect"),
+      connectAiStepDone: $("#connectAiStepDone"),
+      connectAiChoiceGrid: $("#connectAiChoiceGrid"),
+      connectAiOtherBtn: $("#connectAiOtherBtn"),
+      connectAiChangeBtn: $("#connectAiChangeBtn"),
+      connectAiProviderMark: $("#connectAiProviderMark"),
+      connectAiProviderTitle: $("#connectAiProviderTitle"),
+      connectAiProviderBadge: $("#connectAiProviderBadge"),
+      connectAiProviderCopy: $("#connectAiProviderCopy"),
+      connectAiProviderSteps: $("#connectAiProviderSteps"),
+      connectAiPrimaryBtn: $("#connectAiPrimaryBtn"),
       connectAiCopyBtn: $("#connectAiCopyBtn"),
-      connectAiNewBtn: $("#connectAiNewBtn"),
-      connectAiGuideLink: $("#connectAiGuideLink"),
       connectAiTestBtn: $("#connectAiTestBtn"),
       connectAiTestResult: $("#connectAiTestResult"),
-      connectAiPrompts: $("#connectAiPrompts"),
+      connectAiDoneTitle: $("#connectAiDoneTitle"),
+      connectAiDoneCopy: $("#connectAiDoneCopy"),
+      connectAiDoneTools: $("#connectAiDoneTools"),
+      connectAiResetBtn: $("#connectAiResetBtn"),
+      connectAiTech: $("#connectAiTech"),
+      connectAiUrl: $("#connectAiUrl"),
+      connectAiRevealBtn: $("#connectAiRevealBtn"),
+      connectAiTechCopyBtn: $("#connectAiTechCopyBtn"),
+      connectAiNewBtn: $("#connectAiNewBtn"),
+      connectAiGuideLink: $("#connectAiGuideLink"),
       connectAiSkipBtn: $("#connectAiSkipBtn"),
       dashActions: $("#dashActions"),
       dashStreak: $("#dashStreak"),
@@ -4573,25 +4667,30 @@
       try { sessionStorage.setItem("relayInAppDismissed", "1"); } catch { /* ignore */ }
       if (els.inAppBanner) els.inAppBanner.hidden = true;
     });
-    els.connectAiCreateBtn?.addEventListener("click", () => void ensureConnectAiLink({ force: true }));
-    els.connectAiNewBtn?.addEventListener("click", () => void ensureConnectAiLink({ force: true }));
+    els.connectAiChoiceGrid?.addEventListener("click", (event) => {
+      const choice = event.target.closest("[data-ai-choice]");
+      if (choice) selectConnectAiProvider(choice.dataset.aiChoice);
+    });
+    els.connectAiOtherBtn?.addEventListener("click", () => selectConnectAiProvider("other"));
+    els.connectAiChangeBtn?.addEventListener("click", () => {
+      state.connectAiStep = "choose";
+      state.connectAiTestMessage = "";
+      state.connectAiTestTone = "";
+      renderConnectAi();
+      window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
+    });
+    els.connectAiPrimaryBtn?.addEventListener("click", () => void connectAiPrimaryAction());
     els.connectAiCopyBtn?.addEventListener("click", () => void copyConnectAiLink());
+    els.connectAiTechCopyBtn?.addEventListener("click", () => void copyConnectAiLink());
+    els.connectAiNewBtn?.addEventListener("click", () => void ensureConnectAiLink({ force: true }));
     els.connectAiRevealBtn?.addEventListener("click", () => {
       state.mcpRevealed = !state.mcpRevealed;
       renderConnectAi();
     });
     els.connectAiTestBtn?.addEventListener("click", () => void testConnectAiLink());
     els.connectAiSkipBtn?.addEventListener("click", () => void dismissConnectAi());
-    els.connectAiGrid?.addEventListener("click", (event) => {
-      const open = event.target.closest("[data-ai-open]");
-      if (open) {
-        void openConnectAiProvider(open.dataset.aiOpen);
-        return;
-      }
-      const copy = event.target.closest("[data-ai-copy]");
-      if (copy) void copyConnectAiLink();
-    });
-    els.connectAiPrompts?.addEventListener("click", async (event) => {
+    els.connectAiResetBtn?.addEventListener("click", () => resetConnectAi());
+    els.connectAiStepDone?.addEventListener("click", async (event) => {
       const prompt = event.target.closest("[data-prompt]");
       if (!prompt) return;
       try {

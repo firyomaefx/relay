@@ -8,8 +8,8 @@
   <meta name="description" content="Relay publishing console." />
   <title>Relay</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css?v=20261204connect2" />
-  <script src="/app.js?v=20261204connect2" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261204connect3" />
+  <script src="/app.js?v=20261204connect3" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -285,73 +285,87 @@
         </section>
 
         <section class="screen" id="screen-connect-ai" data-screen="connect-ai" aria-labelledby="connectAiTitle" hidden>
-          <div class="connect-ai-shell">
-            <header class="connect-ai-hero">
+          <div class="connect-wizard">
+            <header class="connect-wizard-head">
               <p class="eyebrow">Connect AI</p>
-              <h2 id="connectAiTitle" class="display">Your AI can run Relay<span class="display-dot">.</span></h2>
-              <p class="lede">One private link connects ChatGPT, Claude, Grok, Manus or any MCP-capable assistant. No install. No code.</p>
-              <div class="connect-ai-status" id="connectAiStatus" role="status" aria-live="polite">
-                <span class="connect-ai-status-dot" aria-hidden="true"></span>
-                <span id="connectAiStatusText">Preparing your private link…</span>
+              <h2 id="connectAiTitle" class="display">Connect your AI<span class="display-dot">.</span></h2>
+              <p class="lede">Pick your assistant. We’ll show you exactly what to paste.</p>
+              <div class="connect-progress" id="connectAiProgress" aria-label="Connection progress">
+                <span data-step="choose"><b>1</b> Choose AI</span>
+                <i aria-hidden="true"></i>
+                <span data-step="connect"><b>2</b> Add Relay</span>
+                <i aria-hidden="true"></i>
+                <span data-step="done"><b>3</b> Test</span>
               </div>
+              <p class="connect-ai-status" id="connectAiStatus"><span id="connectAiStatusText">Preparing your secure link…</span></p>
             </header>
 
-            <section class="panel connect-ai-link-panel" aria-labelledby="connectAiLinkTitle">
-              <div class="connect-ai-link-head">
-                <div>
-                  <p class="panel-eyebrow">Your private link</p>
-                  <h3 id="connectAiLinkTitle">One link. Every assistant.</h3>
-                  <p id="connectAiLinkCopy">Relay makes the link when you arrive. Treat it like a password.</p>
-                </div>
-                <div class="connect-ai-link-actions" id="connectAiLinkEmpty">
-                  <button class="primary-btn" type="button" id="connectAiCreateBtn">Create my AI link</button>
-                </div>
+            <div class="connect-owner-note" id="connectAiOwnerNote" hidden>
+              <strong>Owner preview.</strong> This link belongs to your owner Relay account. Customers get their own link.
+            </div>
+
+            <div class="connect-error" id="connectAiError" hidden role="alert"></div>
+
+            <section class="panel connect-step-panel" id="connectAiStepChoose" aria-labelledby="connectAiChooseTitle">
+              <div class="connect-step-head">
+                <p class="panel-eyebrow">Step 1</p>
+                <h3 id="connectAiChooseTitle">Which AI do you use?</h3>
+                <p>Pick one. You can change it later.</p>
               </div>
-              <div class="connect-ai-link-ready" id="connectAiLinkReady" hidden>
-                <div class="connect-ai-url-row">
-                  <code id="connectAiUrl">https://cloud-mcp.duitpoket.fun/mcp?token=••••••</code>
-                  <button class="ghost-btn small" type="button" id="connectAiRevealBtn">Show</button>
-                </div>
-                <div class="connect-ai-url-actions">
-                  <button class="primary-btn" type="button" id="connectAiCopyBtn">Copy link</button>
-                  <button class="ghost-btn small" type="button" id="connectAiNewBtn">New link</button>
-                  <a class="ghost-btn small" id="connectAiGuideLink" href="/connect" target="_blank" rel="noopener noreferrer">Full guide</a>
-                </div>
-                <p class="connect-ai-warning">Anyone with this link can act as you in Relay. Do not post it publicly. A new link replaces the previous Connect AI link.</p>
-              </div>
+              <div class="connect-choice-grid" id="connectAiChoiceGrid"></div>
+              <button class="link-btn connect-other" type="button" id="connectAiOtherBtn">Use another AI →</button>
             </section>
 
-            <section class="connect-ai-providers" aria-labelledby="connectAiProvidersTitle">
-              <div class="connect-ai-section-head">
+            <section class="panel connect-step-panel" id="connectAiStepConnect" hidden aria-labelledby="connectAiProviderTitle">
+              <button class="link-btn connect-back" type="button" id="connectAiChangeBtn">← Change AI</button>
+              <div class="connect-provider-head">
+                <span class="connect-provider-mark" id="connectAiProviderMark" aria-hidden="true">C</span>
                 <div>
-                  <p class="panel-eyebrow">Pick your assistant</p>
-                  <h3 id="connectAiProvidersTitle">Connect in a few taps.</h3>
+                  <h3 id="connectAiProviderTitle">Add Relay to Claude</h3>
+                  <p class="connect-provider-badge" id="connectAiProviderBadge">Recommended · fastest</p>
                 </div>
-                <p>Claude is prefilled. The others need one paste in their connector settings.</p>
               </div>
-              <div class="connect-ai-grid" id="connectAiGrid"></div>
-            </section>
-
-            <section class="panel connect-ai-test-panel" aria-labelledby="connectAiTestTitle">
-              <div>
-                <p class="panel-eyebrow">Check it works</p>
-                <h3 id="connectAiTestTitle">Test the connection</h3>
-                <p>We ask Relay's MCP endpoint for its tool list. This proves the link works before your demo.</p>
+              <p class="connect-provider-copy" id="connectAiProviderCopy">Relay is already filled in. This takes two taps.</p>
+              <ol class="connect-steps" id="connectAiProviderSteps"></ol>
+              <div class="connect-action-row">
+                <button class="primary-btn" type="button" id="connectAiPrimaryBtn">Add Relay to Claude</button>
+                <button class="ghost-btn" type="button" id="connectAiCopyBtn">Copy link</button>
               </div>
-              <div class="connect-ai-test-actions">
-                <button class="primary-btn" type="button" id="connectAiTestBtn" disabled>Test connection</button>
+              <div class="connect-test-row">
+                <button class="ghost-btn" type="button" id="connectAiTestBtn">Test connection</button>
                 <p id="connectAiTestResult" role="status" aria-live="polite"></p>
               </div>
             </section>
 
-            <section class="connect-ai-prompts" id="connectAiPrompts" hidden>
-              <p class="panel-eyebrow">Try asking</p>
+            <section class="panel connect-success" id="connectAiStepDone" hidden aria-labelledby="connectAiDoneTitle">
+              <div class="connect-success-mark" aria-hidden="true">✓</div>
+              <h3 id="connectAiDoneTitle">Claude is connected.</h3>
+              <p id="connectAiDoneCopy">Relay is ready. Try one of these in your AI.</p>
+              <p class="connect-tools" id="connectAiDoneTools"></p>
               <div class="connect-ai-prompt-grid">
                 <button type="button" class="connect-prompt" data-prompt="Show my Relay accounts.">“Show my Relay accounts.”</button>
                 <button type="button" class="connect-prompt" data-prompt="What is scheduled for this week?">“What’s scheduled this week?”</button>
                 <button type="button" class="connect-prompt" data-prompt="Draft a post for tomorrow and schedule it.">“Draft and schedule a post.”</button>
               </div>
+              <button class="ghost-btn connect-another" type="button" id="connectAiResetBtn">Connect another AI</button>
             </section>
+
+            <details class="connect-technical" id="connectAiTech">
+              <summary>Technical details</summary>
+              <div class="connect-tech-body">
+                <label>Relay link</label>
+                <div class="connect-url-row">
+                  <code id="connectAiUrl">https://cloud-mcp.duitpoket.fun/mcp?token=••••••</code>
+                  <button class="ghost-btn small" type="button" id="connectAiRevealBtn">Show</button>
+                </div>
+                <div class="connect-url-actions">
+                  <button class="ghost-btn small" type="button" id="connectAiTechCopyBtn">Copy link</button>
+                  <button class="ghost-btn small" type="button" id="connectAiNewBtn">Create a new link</button>
+                  <a class="ghost-btn small" id="connectAiGuideLink" href="/connect" target="_blank" rel="noopener noreferrer">Full setup guide</a>
+                </div>
+                <p>Anyone with this link can act as you in Relay. Treat it like a password. Creating a new link replaces the previous Connect AI link and may disconnect apps already using it.</p>
+              </div>
+            </details>
 
             <button class="link-btn connect-ai-skip" type="button" id="connectAiSkipBtn">I’ll do this later</button>
           </div>
