@@ -39,12 +39,12 @@ const platformOptionsSchema = z.object({
     tiktokAutoAddMusic: z
         .boolean()
         .optional()
-        .describe("TikTok photo posts: let TikTok add recommended background music (default true). TikTok's API cannot pick a specific song."),
+        .describe("TikTok photo posts: let TikTok add recommended background music (default true). TikTok's API cannot pick a specific song; video audio must already be in the file."),
     disableComment: z.boolean().optional().describe("Disable comments on the post."),
     tiktokMode: z
         .enum(["direct", "draft"])
         .optional()
-        .describe("TikTok publishing path: direct posts to the profile (needs an audited app for public posts); draft uploads the video to the TikTok inbox for review/editing (works while unaudited)."),
+        .describe("TikTok publishing path: direct is the default and publishes to the profile, but public auto-post needs TikTok's Content Posting API audit; an unaudited app fails with tiktok_audit_required. draft uploads the video to the TikTok inbox and must be finished in the app."),
     quotePostId: z.string().optional().describe("X only: quote an existing post by its id."),
     replyToId: z
         .string()
@@ -380,7 +380,7 @@ export function registerTools(server, context) {
     }
     server.registerTool("relay_accounts", {
         title: "List Relay accounts",
-        description: "List connected social accounts and per-platform readiness for X, Threads, TikTok, YouTube, Instagram and LinkedIn. Shows whether credentials are configured, whether publishing is live or simulated, and the exact next step for each platform. Call this before posting.",
+        description: "List connected social accounts and per-platform readiness for X, Threads, TikTok, YouTube, Instagram, LinkedIn, Telegram and Facebook Page when the Facebook Pages flag is enabled. Shows whether credentials are configured, whether publishing is live or simulated, and the exact next step for each platform. Call this before posting.",
         inputSchema: {},
         annotations: { readOnlyHint: true },
     }, async () => safely(async () => {

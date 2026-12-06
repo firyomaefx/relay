@@ -712,6 +712,93 @@ test("TikTok video init never sends auto_add_music", async () => {
   assert.equal(Object.prototype.hasOwnProperty.call(body.post_info, "auto_add_music"), false);
 });
 
+test("TikTok direct unaudited failure is surfaced without an inbox fallback", async () => {
+  let inboxCalled = false;
+  const { ctx } = makeContext({
+    readMedia: async () => ({ buffer: Buffer.from("video-bytes"), mimeType: "video/mp4", filename: "video.mp4" }),
+    onFetch: (call) => {
+      const url = new URL(call.url);
+      if (url.pathname.endsWith("/publish/creator_info/query/")) {
+        return { data: { privacy_level_options: ["PUBLIC_TO_EVERYONE", "SELF_ONLY"] } };
+      }
+      if (url.pathname.endsWith("/publish/inbox/video/init/")) {
+        inboxCalled = true;
+        return { data: { publish_id: "inbox-1", upload_url: "https://upload.test/inbox" } };
+      }
+      if (url.pathname.endsWith("/publish/video/init/")) {
+        return new Response(JSON.stringify({
+          error: {
+            code: "unaudited_client_can_only_post_to_private_accounts",
+            message: "Please review our integration guidelines",
+          },
+        }), { status: 403, headers: { "content-type": "application/json" } });
+      }
+      return {};
+    },
+  });
+
+  await assert.rejects(
+    () => new TikTokAdapter().publish(ctx, tiktokInput([{ kind: "video", path: "video.mp4" }])),
+    (error) => error.code === "tiktok_audit_required",
+  );
+  assert.equal(inboxCalled, false, "unaudited direct posts must not silently become inbox drafts");
+});
+
+test("TikTok explicit draft uploads to the inbox and never polls direct status", async () => {
+  let statusCalls = 0;
+  const { ctx, calls } = makeContext({
+    readMedia: async () => ({ buffer: Buffer.from("draft-video-bytes"), mimeType: "video/mp4", filename: "video.mp4" }),
+    onFetch: (call) => {
+      const url = new URL(call.url);
+      if (url.pathname.endsWith("/publish/inbox/video/init/")) {
+        return { data: { publish_id: "draft-publish-1", upload_url: "https://upload.test/draft" } };
+      }
+      if (url.pathname.endsWith("/publish/status/fetch/")) {
+        statusCalls += 1;
+        return { data: { status: "PUBLISH_COMPLETE" } };
+      }
+      return {};
+    },
+  });
+
+  const result = await new TikTokAdapter().publish(
+    ctx,
+    tiktokInput([{ kind: "video", path: "video.mp4" }], { tiktokMode: "draft" }),
+  );
+
+  assert.equal(result.details.mode, "draft");
+  assert.equal(result.details.status, "DRAFT_UPLOADED");
+  assert.equal(statusCalls, 0);
+  assert.ok(calls.some((call) => new URL(call.url).pathname.endsWith("/publish/inbox/video/init/")));
+  assert.equal(calls.some((call) => new URL(call.url).pathname.endsWith("/publish/video/init/")), false);
+});
+
+test("TikTok direct upload keeps the original video bytes", async () => {
+  const original = Buffer.from("original-video-with-music");
+  let uploaded = Buffer.alloc(0);
+  const { ctx } = makeContext({
+    readMedia: async () => ({ buffer: original, mimeType: "video/mp4", filename: "music.mp4" }),
+    onFetch: (call) => {
+      const url = new URL(call.url);
+      if (url.pathname.endsWith("/publish/creator_info/query/")) {
+        return { data: { privacy_level_options: ["PUBLIC_TO_EVERYONE"] } };
+      }
+      if (url.pathname.endsWith("/publish/video/init/")) {
+        return { data: { publish_id: "video-publish-1", upload_url: "https://upload.test/video" } };
+      }
+      if (url.pathname.endsWith("/publish/status/fetch/")) return { data: { status: "PUBLISH_COMPLETE" } };
+      if (url.host === "upload.test") {
+        uploaded = Buffer.from(call.init.body);
+        return {};
+      }
+      return {};
+    },
+  });
+
+  await new TikTokAdapter().publish(ctx, tiktokInput([{ kind: "video", path: "music.mp4" }]));
+  assert.deepEqual(uploaded, original);
+});
+
 test("TikTok calls onPartPublished with the publish id before status polling", async () => {
   const { ctx } = makeContext({ onFetch: tiktokFetch });
   let statusCalls = 0;

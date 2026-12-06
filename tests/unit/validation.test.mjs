@@ -162,3 +162,33 @@ test("Threads media in mock mode does not require a public URL", async () => {
   );
   assert.equal(report.normalized.threads.parts[0].media.length, 1);
 });
+
+test("TikTok draft mode is rejected for photo posts", async () => {
+  const png = await writeTinyPng(path.join(dataDir, "tiktok-draft-photo.png"));
+  const report = await relay.validate({
+    platforms: ["tiktok"],
+    text: "Photo draft",
+    media: [{ path: png, kind: "image" }],
+    options: { tiktok: { tiktokMode: "draft" } },
+  });
+
+  assert.equal(report.ok, false);
+  assert.ok(
+    report.issues.some((issue) => issue.platform === "tiktok" && issue.code === "tiktok_draft_video_only"),
+    `expected tiktok_draft_video_only, got ${JSON.stringify(report.issues)}`,
+  );
+});
+
+test("TikTok rejects an unknown publishing mode", async () => {
+  const report = await relay.validate({
+    platforms: ["tiktok"],
+    text: "Mode check",
+    options: { tiktok: { tiktokMode: "scheduled" } },
+  });
+
+  assert.equal(report.ok, false);
+  assert.ok(
+    report.issues.some((issue) => issue.platform === "tiktok" && issue.code === "option_invalid"),
+    `expected option_invalid, got ${JSON.stringify(report.issues)}`,
+  );
+});

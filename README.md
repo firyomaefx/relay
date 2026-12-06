@@ -111,12 +111,13 @@ Relay loads the repo-root `.env` automatically. In production, use your service 
 |---|:---:|---|---|
 | **X** | ✅ | — | Developer app + OAuth. X analytics needs a paid API. |
 | **Threads** | ✅ | Views, likes, replies, reposts, quotes, shares | `threads_manage_insights` + reconnect for analytics |
-| **TikTok** | ✅ | Views, likes, comments, shares | `video.list` + app approval for analytics |
+| **TikTok** | ✅ | Views, likes, comments, shares | Content Posting API audit for public auto-post; `video.list` + app approval for analytics |
 | **YouTube** | ✅ | Views, likes, comments | YouTube Data API quota |
 | **Instagram** | ✅ | Views, reach, likes, comments | Professional account + insights scope |
 | **LinkedIn** | ✅ | — | LinkedIn app approval and Share on LinkedIn |
 | **Telegram** | ✅ | — | BotFather bot token + a channel where the bot is administrator with Post messages |
-| **Facebook Pages** | Pending Meta review | — | Built and waiting on Meta approval |
+| **Facebook Pages** | Pending Meta review | — | Built and waiting on a valid Facebook app + Meta approval |
+| **Facebook personal profile** | Not available | — | Meta does not allow third-party apps to publish to personal timelines |
 
 Each network has its own developer app, scopes, redirect URI and quota. Relay talks to official APIs only — no scraping and no browser automation. Telegram needs no developer app or OAuth; it connects with a bot token and a channel id/username.
 
@@ -188,7 +189,8 @@ Relay quotes before publishing, reserves the paid portion, and settles only what
 
 | I want to… | Read |
 |---|---|
-| Connect X, Threads, TikTok, YouTube, Instagram, LinkedIn or Telegram | [CONNECT-ACCOUNTS.md](docs/CONNECT-ACCOUNTS.md) |
+| Connect X, Threads, TikTok, YouTube, Instagram, LinkedIn, Telegram or Facebook Page | [CONNECT-ACCOUNTS.md](docs/CONNECT-ACCOUNTS.md) |
+| Apply for TikTok Content Posting API audit | [tiktok-content-posting-audit.md](docs/operations/tiktok-content-posting-audit.md) |
 | Create developer apps and go live | [GOING-LIVE.md](docs/GOING-LIVE.md) |
 | Connect an AI assistant | [connect-ai.md](docs/operations/connect-ai.md) |
 | Understand approval and registration | [temporary-registration.md](docs/operations/temporary-registration.md) |
@@ -252,7 +254,8 @@ node tools/audit-live-links.mjs
 - **X analytics is paid.** Relay's free performance card intentionally excludes X.
 - **Threads, TikTok and Instagram insights** need extra scopes, app approval and a reconnect on some accounts.
 - **Platform posting depends on app approval and quotas.** TikTok audit, Meta review, YouTube quota and LinkedIn permissions all apply.
-- **Facebook Pages is waiting on Meta review.**
+- **Facebook Pages is waiting on Meta review.** The Page adapter is built, but it is not connectable in production until Meta approval and valid Facebook app credentials are in place. **Facebook personal profiles cannot be posted to by third-party apps**, so that card is visible as Coming soon only.
+- **TikTok auto-post needs TikTok's Content Posting API audit.** Until approval, choose Draft to send the video to the TikTok inbox; Relay does not silently draft it. TikTok's API also cannot choose a song for video, so put the music in the video before uploading. A CML song picker requires separate TikTok Business API approval.
 - **Telegram needs a bot that is a channel administrator.** The bot token alone cannot identify a channel; Relay also asks for the channel `@username` or numeric `-100…` id. Telegram has no free post-view analytics, comments or native scheduling in Relay.
 - **Multi-account is not generally available yet.** The current release exposes one account per platform.
 - **Full live end-to-end** depends on real credentials, approved apps and content.

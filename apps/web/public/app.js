@@ -45,7 +45,7 @@
       glyph: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.6 4.2v9.9a3.7 3.7 0 1 1-3.7-3.7c.4 0 .8.1 1.2.2"/><path d="M13.6 4.2c.5 2.5 2 4 4.6 4.3"/></svg>`,
       tagline: "Video and photo carousels.",
       connectLabel: "Sign in with TikTok",
-      emptyNote: "No TikTok account connected. TikTok posts need at least one image or video.",
+      emptyNote: "No TikTok account connected. Public auto-post needs TikTok's Content Posting API audit; Draft works before approval.",
       envId: "TIKTOK_CLIENT_KEY",
       envSecret: "TIKTOK_CLIENT_SECRET",
       docs: "developers.tiktok.com",
@@ -128,6 +128,29 @@
     },
   };
 
+  const COMING_SOON_CARDS = [
+    {
+      key: "facebook-page",
+      platform: "facebook",
+      name: "Facebook Page",
+      glyph: "f",
+      tagline: "Text, photos and video on a Page.",
+      note: "Page publishing is built, but it is waiting on Meta app review and valid Facebook app credentials.",
+      foot: "Meta review pending",
+      badge: "Coming soon",
+    },
+    {
+      key: "facebook-personal",
+      platform: "facebook",
+      name: "Facebook personal profile",
+      glyph: "f",
+      tagline: "Post to a personal Facebook timeline.",
+      note: "Meta does not allow third-party apps to publish to personal Facebook profiles. A Page is the supported publishing path.",
+      foot: "Not available through Meta's API",
+      badge: "Coming soon",
+    },
+  ];
+
   const NAV_META = {
     home: { eyebrow: "Workspace", title: "Home" },
     "connect-ai": { eyebrow: "Connect AI", title: "Connect AI" },
@@ -205,6 +228,7 @@
     options: {
       replySetting: "everyone",
       tiktokPrivacy: "PUBLIC_TO_EVERYONE",
+      tiktokMode: "direct",
       youtubePrivacy: "public",
       quotePostId: "",
       disableComment: false,
@@ -451,6 +475,7 @@
     const tiktok = state.selected.has("tiktok");
     const youtube = state.selected.has("youtube");
     if (els.tiktokPrivacyField) els.tiktokPrivacyField.hidden = !tiktok;
+    if (els.tiktokModeField) els.tiktokModeField.hidden = !tiktok;
     if (els.youtubePrivacyField) els.youtubePrivacyField.hidden = !youtube;
   }
 
@@ -500,6 +525,7 @@
       if (options.replySetting) entry.replySetting = options.replySetting;
     } else if (platform === "tiktok") {
       entry.tiktokPrivacy = options.tiktokPrivacy;
+      entry.tiktokMode = options.tiktokMode;
       entry.tiktokAutoAddMusic = options.tiktokAutoAddMusic;
       if (options.carouselFromVideo) entry.carouselFromVideo = true;
     } else if (platform === "instagram") {
@@ -2842,6 +2868,30 @@
   /* ------------------------------------------------------------------ *
    * Accounts
    * ------------------------------------------------------------------ */
+  function comingSoonCardHtml(card, index) {
+    return `<div class="bezel account-card is-coming-soon reveal" data-platform="${escapeAttr(card.platform)}" data-coming-soon="${escapeAttr(card.key)}" style="--i:${index}">
+      <section class="panel" aria-label="${escapeAttr(card.name)} (coming soon)">
+        <div class="account-top">
+          <span class="glyph" data-platform="${escapeAttr(card.platform)}" aria-hidden="true">${escapeHtml(card.glyph)}</span>
+          <div class="account-identity">
+            <div class="account-name">${escapeHtml(card.name)}</div>
+            <p class="account-desc">${escapeHtml(card.tagline)}</p>
+          </div>
+        </div>
+        <div class="account-empty">${ICONS.clock}<span>${escapeHtml(card.note)}</span></div>
+        <div class="account-connect">
+          <button class="ghost-btn connect-btn" type="button" disabled>
+            <span>${escapeHtml(card.badge)}</span>
+          </button>
+        </div>
+        <div class="account-foot">
+          <span>${escapeHtml(card.foot)}</span>
+          <span class="status-badge" data-tone="neutral">Not connected</span>
+        </div>
+      </section>
+    </div>`;
+  }
+
   function accountCardHtml(platform, index, account) {
     const meta = PLATFORM_META[platform];
     const status = platformStatus(platform);
@@ -2914,8 +2964,9 @@
 
   function renderAccounts() {
     const cards = [];
+    const platforms = availablePlatforms();
     let index = 0;
-    for (const platform of availablePlatforms()) {
+    for (const platform of platforms) {
       const accounts = state.accounts.filter((account) => account.platform === platform);
       if (accounts.length === 0) {
         cards.push(accountCardHtml(platform, index++, null));
@@ -2923,6 +2974,13 @@
         for (const account of accounts) cards.push(accountCardHtml(platform, index++, account));
       }
     }
+    // Facebook is intentionally visible before it can be connected. The Page
+    // adapter is feature-flagged; the personal profile path is not permitted by
+    // Meta at all.
+    if (!platforms.includes("facebook")) {
+      cards.push(comingSoonCardHtml(COMING_SOON_CARDS[0], index++));
+    }
+    cards.push(comingSoonCardHtml(COMING_SOON_CARDS[1], index++));
     els.accountsGrid.innerHTML = cards.join("");
     els.accountsNote.innerHTML = [
       {
@@ -2939,6 +2997,16 @@
         num: "03",
         title: "One account per platform",
         text: "Every workspace includes one account per platform. Multi-account is coming soon and is not sold yet.",
+      },
+      {
+        num: "04",
+        title: "Facebook is visible, not live yet",
+        text: "Page publishing is waiting on Meta app review. Personal profiles are not supported by Meta's publishing API, so both stay marked Coming soon until that changes.",
+      },
+      {
+        num: "05",
+        title: "TikTok auto-post needs audit",
+        text: "Direct Post is the default, but TikTok must approve the Content Posting API before public automatic posts work. Until then choose Send to TikTok inbox (draft) or apply for the audit.",
       },
     ].map((note) => `<div class="note-item"><p class="note-num">${note.num}</p><h4>${escapeHtml(note.title)}</h4><p>${escapeHtml(note.text)}</p></div>`).join("");
     observeReveals(els.accountsGrid);
@@ -3614,6 +3682,7 @@
     renderParts();
     if (els.replySetting && document.activeElement !== els.replySetting) els.replySetting.value = state.options.replySetting;
     if (els.tiktokPrivacy && document.activeElement !== els.tiktokPrivacy) els.tiktokPrivacy.value = state.options.tiktokPrivacy;
+    if (els.tiktokMode && document.activeElement !== els.tiktokMode) els.tiktokMode.value = state.options.tiktokMode;
     if (els.youtubePrivacy && document.activeElement !== els.youtubePrivacy) els.youtubePrivacy.value = state.options.youtubePrivacy;
     if (els.quotePostId && document.activeElement !== els.quotePostId) els.quotePostId.value = state.options.quotePostId;
     if (els.disableComment) els.disableComment.checked = state.options.disableComment;
@@ -4175,6 +4244,7 @@
       composeModeFeatures: $("#composeModeFeatures"),
       advancedThreadTools: $("#advancedThreadTools"),
       tiktokPrivacyField: $("#tiktokPrivacyField"),
+      tiktokModeField: $("#tiktokModeField"),
       youtubePrivacyField: $("#youtubePrivacyField"),
       composeModeButtons: $$("[data-compose-mode]"),
       homeNextTitle: $("#homeNextTitle"),
@@ -4188,6 +4258,7 @@
       editorHint: $("#editorHint"),
       replySetting: $("#replySetting"),
       tiktokPrivacy: $("#tiktokPrivacy"),
+      tiktokMode: $("#tiktokMode"),
       youtubePrivacy: $("#youtubePrivacy"),
       quotePostId: $("#quotePostId"),
       disableComment: $("#disableComment"),
@@ -4785,6 +4856,10 @@
     });
     els.tiktokPrivacy.addEventListener("change", () => {
       state.options.tiktokPrivacy = els.tiktokPrivacy.value;
+      scheduleValidation();
+    });
+    els.tiktokMode?.addEventListener("change", () => {
+      state.options.tiktokMode = els.tiktokMode.value === "draft" ? "draft" : "direct";
       scheduleValidation();
     });
     els.youtubePrivacy.addEventListener("change", () => {

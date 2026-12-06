@@ -82,11 +82,15 @@ Notes:
 4. Register the callback URL above and sign in from the console.
 
 Notes:
-- **Audit matters.** Until your app passes TikTok's content-posting audit, the API only allows
-  private posts. Relay exposes `tiktokPrivacy` (and the `selfOnly` shorthand) on posts — use
-  `SELF_ONLY` for an unaudited app.
-- **Videos** upload directly: Relay initialises the publish, uploads the file in chunks, then polls
-  the publish status until it completes.
+- **Audit matters.** Until your app passes TikTok's **Content Posting API audit**, public Direct Post
+  is blocked. Relay defaults to auto-post; an unaudited app fails with `tiktok_audit_required` and
+  does not silently create an inbox draft. Apply at
+  <https://developers.tiktok.com/application/content-posting-api>, or set
+  `options.tiktok.tiktokMode: "draft"` to upload to the TikTok inbox until approval.
+- **Music** is part of the uploaded video file. TikTok's current API cannot choose a specific song or
+  attach a Commercial Music Library track to a video. `tiktokAutoAddMusic` only affects photo posts.
+- **Videos** upload directly: Relay initialises the publish, uploads the file unchanged in chunks,
+  then polls the publish status until it completes.
 - **Photo carousels** use `PULL_FROM_URL` and therefore need public image URLs, same as Threads.
   Set `RELAY_PUBLIC_MEDIA_BASE_URL`.
 - Direct Post requires the account to be eligible (e.g. not a private/underage account) and the

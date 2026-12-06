@@ -375,6 +375,28 @@ export async function validateDraft(
       });
     }
 
+    if (platform === "tiktok") {
+      if (
+        platformOptions.tiktokMode !== undefined &&
+        platformOptions.tiktokMode !== "direct" &&
+        platformOptions.tiktokMode !== "draft"
+      ) {
+        addIssue({
+          platform,
+          code: "option_invalid",
+          message: `Unsupported TikTok publishing mode: ${String(platformOptions.tiktokMode)}`,
+        });
+      }
+      const allMedia = post.parts.flatMap((entry) => entry.media);
+      if (platformOptions.tiktokMode === "draft" && allMedia.some((item) => item.kind === "image")) {
+        addIssue({
+          platform,
+          code: "tiktok_draft_video_only",
+          message: "TikTok draft uploads support video only. Choose Auto-post for a photo post.",
+        });
+      }
+    }
+
     if (platform === "youtube") {
       const allMedia = post.parts.flatMap((entry) => entry.media);
       const videos = allMedia.filter((item) => item.kind === "video").length;

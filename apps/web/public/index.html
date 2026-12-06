@@ -8,8 +8,8 @@
   <meta name="description" content="Relay publishing console." />
   <title>Relay</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css?v=20261206telegram1" />
-  <script src="/app.js?v=20261206telegram1" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261207fbtt1" />
+  <script src="/app.js?v=20261207fbtt1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -471,6 +471,14 @@
                       </select>
                       <span class="field-hint">Unaudited apps should use “Only me”.</span>
                     </label>
+                    <label class="field platform-option" id="tiktokModeField" for="tiktokMode" hidden>
+                      <span class="field-label">TikTok publishing</span>
+                      <select class="select" id="tiktokMode">
+                        <option value="direct">Auto-post (Direct Post)</option>
+                        <option value="draft">Send to TikTok inbox (draft)</option>
+                      </select>
+                      <span class="field-hint">Auto-post requires TikTok’s <a href="https://developers.tiktok.com/application/content-posting-api" target="_blank" rel="noreferrer noopener">Content Posting API audit</a>. Draft works before audit but needs the TikTok app to finish.</span>
+                    </label>
                     <label class="field platform-option" id="youtubePrivacyField" for="youtubePrivacy" hidden>
                       <span class="field-label">YouTube privacy</span>
                       <select class="select" id="youtubePrivacy">
@@ -503,12 +511,13 @@
                       </label>
                     </div>
                     <div class="field">
-                      <span class="field-label">TikTok music &amp; text</span>
+                      <span class="field-label">TikTok photo music</span>
                       <label class="switch-row" for="tiktokAutoAddMusic">
                         <input class="switch-input" type="checkbox" id="tiktokAutoAddMusic" />
                         <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-                        <span class="switch-copy">Add music to photos; add a music bed and caption overlay to silent videos</span>
+                        <span class="switch-copy">Photos: let TikTok add recommended music</span>
                       </label>
+                      <span class="field-hint">Videos keep the audio already in the file. TikTok’s API cannot choose a song; a CML song picker is coming soon.</span>
                     </div>
                     <div class="field">
                       <span class="field-label">Video → carousel</span>
@@ -1204,15 +1213,3 @@
   </template>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-

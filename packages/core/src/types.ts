@@ -38,15 +38,18 @@ export interface PlatformOptions {
   selfOnly?: boolean;
   /**
    * TikTok publishing path:
-   * - direct (default): Direct Post to the profile (requires an audited app for public posts)
-   * - draft: upload the video to the user's TikTok inbox as a draft (works for unaudited apps)
+   * - direct (default): Direct Post to the profile. Public auto-posting requires
+   *   TikTok's Content Posting API audit; an unaudited app fails with
+   *   `tiktok_audit_required` instead of silently creating a draft.
+   * - draft: upload the video to the user's TikTok inbox as a draft (works for
+   *   unaudited apps, but the creator must finish it in the TikTok app)
    */
   tiktokMode?: "direct" | "draft";
   tiktokPrivacy?: "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "SELF_ONLY";
   /**
    * TikTok photo posts: let TikTok add recommended background music. Defaults
-   * to true. TikTok's API cannot pick a specific song, so this is only an
-   * on/off switch; video posts never send it.
+   * to true. TikTok's API cannot pick a specific song. Video posts keep the
+   * audio already embedded in the uploaded file and never send this field.
    */
   tiktokAutoAddMusic?: boolean;
   /**

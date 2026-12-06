@@ -2243,6 +2243,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .account-card[data-platform="x"] { --glow: rgba(255, 255, 255, 0.14); }
 .account-card[data-platform="threads"] { --glow: rgba(170, 175, 184, 0.14); }
 .account-card[data-platform="tiktok"] { --glow: rgba(37, 244, 238, 0.16); }
+.account-card[data-platform="facebook"] { --glow: rgba(24, 119, 242, 0.16); }
 
 .account-card:hover::before {
   opacity: 0.9;
@@ -2421,6 +2422,22 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 
 .account-foot .status-badge {
   font-size: 9px;
+}
+
+.account-card.is-coming-soon .panel {
+  opacity: 0.92;
+}
+
+.account-card.is-coming-soon .connect-btn:disabled {
+  cursor: default;
+  color: var(--text-dim);
+  border-color: var(--hairline-strong);
+  background: transparent;
+  opacity: 1;
+}
+
+.account-card.is-coming-soon .account-empty {
+  color: var(--text-mute);
 }
 
 .note-panel {

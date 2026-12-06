@@ -1,4 +1,4 @@
-# Connect your real X, Threads, TikTok or Telegram accounts
+# Connect your real X, Threads, TikTok, Telegram or Facebook Page accounts
 
 Relay can post for real, but each network only gives tokens to an **app registered in your name**.
 That is the one-time setup below (about 10–15 minutes per platform). After the keys are saved in
@@ -72,10 +72,34 @@ If TikTok insists on HTTPS for your app platform, add a **Desktop** platform and
 loopback redirect (`http://127.0.0.1:*/…`, wildcard port), or use the HTTPS tunnel described below.
 TikTok's PKCE challenge must be hex-encoded SHA-256 — Relay already handles this.
 
-**Important:** until TikTok approves your app for **Direct Post**, the API only allows private
-(`SELF_ONLY`) posts. In the composer's TikTok options choose **SELF_ONLY** while testing. Public
-posting needs TikTok's content-posting audit — that is a review process only TikTok can grant, and
-it is why Metricool can post publicly while a fresh personal app cannot.
+**Important:** TikTok’s Content Posting API only allows public automatic posts after your app passes
+TikTok’s **Content Posting API audit**. Relay now defaults to **Auto-post (Direct Post)**. If the app
+is unaudited, the post fails with `tiktok_audit_required` and a link to the audit form instead of
+silently becoming a draft. Until approval:
+
+- choose **Send to TikTok inbox (draft)** in the composer’s **TikTok publishing** field, then finish
+  the post in the TikTok app; or
+- apply at <https://developers.tiktok.com/application/content-posting-api>.
+
+**Music:** TikTok’s current publishing API cannot choose a TikTok song or attach a Commercial Music
+Library track to a video. Put the music in the video before uploading; Relay publishes that audio
+unchanged. `auto_add_music` only adds TikTok’s recommended music to **photo** posts. A CML song
+picker would require separate TikTok Business API approval and is not enabled in this release.
+
+## Facebook Page and personal profile
+
+Both cards are now visible in **Accounts**, but neither can be connected from this build:
+
+- **Facebook Page:** the Page adapter is built and tested, but production is waiting on a valid
+  Facebook app, Meta App Review/Business Verification for `pages_show_list`,
+  `pages_read_engagement` and `pages_manage_posts`, and Page-admin access. Until then the card says
+  **Coming soon**.
+- **Facebook personal profile:** Meta does not allow third-party apps to publish to a personal
+  timeline. Relay shows the card for visibility, but it will remain unavailable unless Meta changes
+  that policy. Use a Page instead.
+
+Do not set `RELAY_ENABLE_FACEBOOK=1` in production until the Meta review and credentials are ready;
+the existing Page adapter and feature flag will then replace the coming-soon Page card.
 
 ## Telegram channel (~2 minutes, no app review)
 
@@ -141,6 +165,6 @@ and does not need this.
 | Telegram: `That chat is not a channel` | Relay publishes to channels only; groups and private chats are not supported. |
 | Threads reply returns `threads_scope_missing` (403) | The stored account lacks `threads_manage_replies`. Disconnect and reconnect Threads so Meta grants the reply-management scope. |
 | Threads media fails preflight | Set `RELAY_PUBLIC_MEDIA_BASE_URL` (public tunnel) and reconnect; Threads fetches media by URL. |
-| TikTok posts stay private | App not audited: use `SELF_ONLY` or apply for TikTok's audit. |
+| TikTok: `tiktok_audit_required` | The TikTok app has not passed the Content Posting API audit. Apply at <https://developers.tiktok.com/application/content-posting-api>, or choose **Send to TikTok inbox (draft)** until it is approved. |
 
 Need the console restarted? Right-click the Relay tray icon → **Exit**, then Start Menu → **Relay**.
