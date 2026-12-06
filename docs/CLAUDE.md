@@ -76,7 +76,7 @@ Remove it again with `claude mcp remove relay -s user`.
 | Tool | Use |
 | --- | --- |
 | `relay_accounts` | Which accounts are connected (live vs simulated) |
-| `relay_connect` / `relay_disconnect` | Sign in with OAuth, or connect Telegram with `bot_token` + `channel` |
+| `relay_connect` / `relay_disconnect` | Sign in with OAuth, connect Telegram with `bot_token` + `channel`, or connect a Facebook Page with `page_id` + `page_token` |
 | `relay_post` | Publish or schedule text/media/threads, per-platform options |
 | `relay_validate` | Check limits and issues without posting |
 | `relay_queue` / `relay_cancel` | Manage scheduled jobs |

@@ -197,6 +197,16 @@ const connectInputSchema = z.object({
     .min(1)
     .optional()
     .describe("Telegram only: channel @username or numeric -100… id. Add the bot as a channel administrator with Post messages first."),
+  page_id: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Facebook only: numeric Page ID for the Page access token."),
+  page_token: z
+    .string()
+    .min(20)
+    .optional()
+    .describe("Facebook only: Page access token for that Page. Prefer the console Accounts form for secret entry."),
 });
 
 const disconnectInputSchema = z.object({
@@ -539,7 +549,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: "Connect a platform account",
       description:
-        "Connect a platform account. OAuth platforms return a sign-in link; Telegram connects directly with bot_token and channel; Brevo connects with api_key. After approval, call relay_accounts to confirm.",
+        "Connect a platform account. OAuth platforms return a sign-in link; Telegram connects directly with bot_token and channel; Brevo connects with api_key; Facebook Pages can connect with page_id and page_token for an app admin's own Page. After approval, call relay_accounts to confirm.",
       inputSchema: connectInputSchema.shape,
       annotations: { destructiveHint: false, openWorldHint: true },
     },
@@ -560,6 +570,29 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           });
           return textResult(
             `Connected Telegram channel ${account.displayName ?? account.handle} in ${account.mode} mode. You can publish with relay_post now.`,
+            {
+              mode: "connected",
+              platform: account.platform,
+              account,
+              mock: relay.isMockForced,
+              consoleUrl: relay.consoleUrl,
+              dataDir: relay.dataDir,
+            },
+          );
+        }
+        if (args.platform === "facebook" && (args.page_token || args.page_id)) {
+          if (!args.page_token || !args.page_id) {
+            return errorResult(
+              "Facebook Page connect needs both page_id and page_token.",
+              "Use the Page access token from Graph API Explorer, not a personal user token.",
+            );
+          }
+          const account = await relay.connectWithPageToken("facebook", args.page_token, args.page_id, {
+            ...(accountId ? { accountId } : {}),
+            ...(args.label ? { label: args.label } : {}),
+          });
+          return textResult(
+            `Connected Facebook Page ${account.displayName ?? account.handle} in ${account.mode} mode. You can publish with relay_post now.`,
             {
               mode: "connected",
               platform: account.platform,

@@ -2,6 +2,19 @@
 
 **Answer: Yes — for Facebook Pages. No — for personal Facebook profiles.**
 
+## Page-token beta — 7 Dec 2026
+
+Relay now supports connecting an app admin's own Page with a **Page access token**, so Page
+publishing no longer has to wait for full Meta App Review. The console adds a **Connect Facebook
+Page** modal for Page ID + Page token, validates the token against Graph API `/me`, and stores it
+encrypted. `RELAY_ENABLE_FACEBOOK=1` exposes the card.
+
+This is the owner/beta path. Customer Pages and the OAuth login still require Meta Business
+Verification and App Review for `pages_show_list`, `pages_read_engagement` and `pages_manage_posts`.
+The `docs/operations/facebook-page-token.md` guide has the exact token steps.
+
+Personal Facebook profiles remain impossible under Meta's API.
+
 ## Production attempt — 12 Nov 2026
 
 The code path and feature flag were deployed and exercised. The existing saved Meta/Instagram app ID was accepted by Relay but Facebook rejected the OAuth dialog with `PLATFORM__INVALID_APP_ID`. That means it is not a valid Facebook app ID for Facebook Login; it is the Instagram app credential.
@@ -49,7 +62,8 @@ Meta does not allow a third-party app to publish to a personal Facebook timeline
 - `apps/web/public/app.js` already has the Facebook Page card, limits and preview.
 - `config/cloud-prices.json` already has Facebook pricing.
 - Unit and API tests exist in `tests/unit/facebook.test.mjs` and `tests/e2e/facebook-api.test.mjs`.
-- Production has **no Facebook credentials and no feature flag set**, so the UI does not show it.
+- Production has Facebook app credentials saved, but `RELAY_ENABLE_FACEBOOK=0`; the new Page-token
+  path is exposed only when the flag is turned on.
 
 ## Two gaps to close before public launch
 

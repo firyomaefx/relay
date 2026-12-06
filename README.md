@@ -2,7 +2,7 @@
 
 **Relay is the publishing control plane for sellers and small teams — a browser console plus an MCP server that lets Claude, ChatGPT, Codex or Cursor work the same queue.**
 
-Write once, review once, and show up on **X, Threads, TikTok, YouTube, Instagram, LinkedIn and Telegram**. Do it yourself in the console, or hand the scheduling to an AI agent. Either way, you approve what goes out.
+Write once, review once, and show up on **X, Threads, TikTok, YouTube, Instagram, LinkedIn, Telegram and Facebook Pages**. Do it yourself in the console, or hand the scheduling to an AI agent. Either way, you approve what goes out.
 
 <p align="center">
   <a href="https://relay.duitpoket.fun"><img alt="Live" src="https://img.shields.io/badge/live-relay.duitpoket.fun-1e6b4f?style=flat-square"></a>
@@ -116,7 +116,7 @@ Relay loads the repo-root `.env` automatically. In production, use your service 
 | **Instagram** | ✅ | Views, reach, likes, comments | Professional account + insights scope |
 | **LinkedIn** | ✅ | — | LinkedIn app approval and Share on LinkedIn |
 | **Telegram** | ✅ | — | BotFather bot token + a channel where the bot is administrator with Post messages |
-| **Facebook Pages** | Pending Meta review | — | Built and waiting on a valid Facebook app + Meta approval |
+| **Facebook Pages** | ✅ own Page (Page token beta) | — | Page access token for your own Page; other people's Pages need a valid Facebook app + Meta App Review |
 | **Facebook personal profile** | Not available | — | Meta does not allow third-party apps to publish to personal timelines |
 
 Each network has its own developer app, scopes, redirect URI and quota. Relay talks to official APIs only — no scraping and no browser automation. Telegram needs no developer app or OAuth; it connects with a bot token and a channel id/username.
@@ -190,6 +190,7 @@ Relay quotes before publishing, reserves the paid portion, and settles only what
 | I want to… | Read |
 |---|---|
 | Connect X, Threads, TikTok, YouTube, Instagram, LinkedIn, Telegram or Facebook Page | [CONNECT-ACCOUNTS.md](docs/CONNECT-ACCOUNTS.md) |
+| Connect your own Facebook Page with a Page token | [facebook-page-token.md](docs/operations/facebook-page-token.md) |
 | Apply for TikTok Content Posting API audit | [tiktok-content-posting-audit.md](docs/operations/tiktok-content-posting-audit.md) |
 | Create developer apps and go live | [GOING-LIVE.md](docs/GOING-LIVE.md) |
 | Connect an AI assistant | [connect-ai.md](docs/operations/connect-ai.md) |
@@ -254,7 +255,7 @@ node tools/audit-live-links.mjs
 - **X analytics is paid.** Relay's free performance card intentionally excludes X.
 - **Threads, TikTok and Instagram insights** need extra scopes, app approval and a reconnect on some accounts.
 - **Platform posting depends on app approval and quotas.** TikTok audit, Meta review, YouTube quota and LinkedIn permissions all apply.
-- **Facebook Pages is waiting on Meta review.** The Page adapter is built, but it is not connectable in production until Meta approval and valid Facebook app credentials are in place. **Facebook personal profiles cannot be posted to by third-party apps**, so that card is visible as Coming soon only.
+- **Facebook Page publishing uses a Page-token beta path for your own Page.** Paste a Page access token from Graph API Explorer in Accounts; customer/app-wide access still needs Meta Business Verification and App Review. **Facebook personal profiles cannot be posted to by third-party apps**, so that card is visible as Coming soon only.
 - **TikTok auto-post needs TikTok's Content Posting API audit.** Until approval, choose Draft to send the video to the TikTok inbox; Relay does not silently draft it. TikTok's API also cannot choose a song for video, so put the music in the video before uploading. A CML song picker requires separate TikTok Business API approval.
 - **Telegram needs a bot that is a channel administrator.** The bot token alone cannot identify a channel; Relay also asks for the channel `@username` or numeric `-100…` id. Telegram has no free post-view analytics, comments or native scheduling in Relay.
 - **Multi-account is not generally available yet.** The current release exposes one account per platform.

@@ -14,6 +14,7 @@ import type {
   PlatformLimits,
   PublishInput,
   PublishResult,
+  PageTokenConnectRequest,
   UpdatePostInput,
   UpdatePostResult,
 } from "@relay/core";
@@ -85,9 +86,9 @@ export class FacebookAdapter implements PlatformAdapter {
   };
 
   isConfigured(ctx: AdapterContext): boolean {
-    if (!facebookEnabled(ctx)) return false;
-    const credentials = ctx.credentials("facebook");
-    return Boolean(credentials.clientId && credentials.clientSecret);
+    // Page-token connect only needs the platform flag. OAuth still requires
+    // the app credentials and enforces them in authorize/exchange.
+    return facebookEnabled(ctx);
   }
 
   isLive(ctx: AdapterContext): boolean {
@@ -213,6 +214,75 @@ export class FacebookAdapter implements PlatformAdapter {
         ...(coverPicture(page) ? { avatarUrl: coverPicture(page) } : {}),
       },
       tokens,
+      scopes: [...SCOPES],
+    };
+  }
+
+  /**
+   * Connect an app admin's own Page with a Page access token. This avoids the
+   * Login-for-Business configuration while the Meta app is still being tested.
+   * The token is validated against /me and must belong to the supplied Page;
+   * a user token is rejected.
+   */
+  async connectWithPageToken(ctx: AdapterContext, req: PageTokenConnectRequest): Promise<ConnectResult> {
+    if (!facebookEnabled(ctx)) {
+      throw new ConfigurationError(
+        "Facebook Pages is behind a feature flag. Set RELAY_ENABLE_FACEBOOK=1 after Meta approves the app.",
+        "facebook_disabled",
+      );
+    }
+    const pageId = req.pageId.trim();
+    const token = req.token.trim();
+    if (!pageId) {
+      throw new RelayError("Facebook Page ID is required", "facebook_page_id_required", undefined, 400);
+    }
+    if (!token) {
+      throw new RelayError("Page access token is required", "facebook_page_token_required", undefined, 400);
+    }
+    if (!this.isLive(ctx)) {
+      return {
+        profile: { externalId: pageId, handle: "Facebook Page", displayName: "Facebook Page" },
+        tokens: { accessToken: token, tokenType: "bearer", scope: SCOPES.join(",") },
+        scopes: [...SCOPES],
+      };
+    }
+
+    let me: Record<string, unknown>;
+    try {
+      const url = new URL(`${GRAPH_URL}/me`);
+      url.searchParams.set("fields", "id,name,picture{url}");
+      const json = await providerFetch(ctx, "Facebook Page token check", url.toString(), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      me = asObject(json) ?? {};
+    } catch (error) {
+      throw new RelayError(
+        `Facebook could not verify that Page access token. Generate a Page token (not a user token) for this Page and try again. Provider message: ${errorMessage(error)}`,
+        "facebook_page_token_invalid",
+        undefined,
+        400,
+      );
+    }
+
+    const actualId = getString(me, "id");
+    const pageName = getString(me, "name");
+    if (!actualId || actualId !== pageId) {
+      throw new RelayError(
+        "Facebook returned a different identity for that token. Use the Page access token for the Page ID you entered, not a personal user token.",
+        "facebook_page_token_invalid",
+        undefined,
+        400,
+      );
+    }
+
+    return {
+      profile: {
+        externalId: actualId,
+        handle: pageName ?? actualId,
+        displayName: pageName ?? "Facebook Page",
+        ...(coverPicture(me) ? { avatarUrl: coverPicture(me) } : {}),
+      },
+      tokens: { accessToken: token, tokenType: "bearer", scope: SCOPES.join(",") },
       scopes: [...SCOPES],
     };
   }

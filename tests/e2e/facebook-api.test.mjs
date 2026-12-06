@@ -6,6 +6,36 @@ import { cleanupTempDir, httpJson, makeTempDir, requestSummary, startWebServer }
 
 const PORT = 45750;
 
+test("flag-enabled Facebook accepts a Page token through the console API", async () => {
+  const dir = await makeTempDir("relay-facebook-token-api-");
+  const server = await startWebServer({
+    dataDir: path.join(dir, "data"),
+    port: 45751,
+    label: "facebook-token-api",
+    env: { RELAY_ENABLE_FACEBOOK: "1" },
+  });
+  try {
+    const missing = await httpJson(server.baseUrl, "/api/connect/facebook", {
+      method: "POST",
+      body: { pageId: "page-1" },
+    });
+    assert.equal(missing.status, 400, requestSummary(missing));
+
+    const connected = await httpJson(server.baseUrl, "/api/connect/facebook", {
+      method: "POST",
+      body: { pageId: "page-1", pageToken: "page-token" },
+    });
+    assert.equal(connected.status, 200, requestSummary(connected));
+    assert.equal(connected.json.mode, "connected");
+    assert.equal(connected.json.account.platform, "facebook");
+    assert.equal(connected.json.account.externalId, "page-1");
+    assert.equal(connected.json.account.mode, "mock");
+  } finally {
+    await server.stop();
+    await cleanupTempDir(dir);
+  }
+});
+
 test("flag-enabled Facebook connects and publishes a Page post through /api/posts", async () => {
   const dir = await makeTempDir("relay-facebook-api-");
   const server = await startWebServer({

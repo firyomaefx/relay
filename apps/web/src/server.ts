@@ -1856,6 +1856,32 @@ if (resource === "mcp" && segments[2] === "connection") {
       sendJson(res, 200, { mode: "connected", account });
       return;
     }
+    if (platform === "facebook") {
+      const pageId = typeof body.pageId === "string"
+        ? body.pageId.trim()
+        : typeof body.page_id === "string"
+          ? body.page_id.trim()
+          : "";
+      const pageToken = typeof body.pageToken === "string"
+        ? body.pageToken.trim()
+        : typeof body.page_token === "string"
+          ? body.page_token.trim()
+          : "";
+      if (pageToken || pageId) {
+        if (!pageToken) {
+          throw new RelayError("Paste the Facebook Page access token.", "connect_page_token_missing", undefined, 400);
+        }
+        if (!pageId) {
+          throw new RelayError("Enter the Facebook Page ID.", "connect_page_id_missing", undefined, 400);
+        }
+        const account = await relay.connectWithPageToken("facebook", pageToken, pageId, {
+          ...(label ? { label } : {}),
+          ...(accountId ? { accountId } : {}),
+        });
+        sendJson(res, 200, { mode: "connected", account });
+        return;
+      }
+    }
     if (platform === "brevo" && typeof body.apiKey === "string" && body.apiKey.trim()) {
       const account = await relay.connectWithApiKey("brevo", body.apiKey.trim(), {
         ...(label ? { label } : {}),

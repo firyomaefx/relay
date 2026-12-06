@@ -17,8 +17,24 @@ test("Accounts shows Facebook Page and personal profile as visible coming-soon c
   assert.match(app, /Meta does not allow third-party apps to publish to personal Facebook profiles/);
   assert.match(app, /comingSoonCardHtml/);
   assert.match(app, /data-coming-soon=/);
-  assert.match(app, /Facebook is visible, not live yet/);
+  assert.match(app, /Facebook Page token beta/);
   assert.match(styles, /\.account-card\.is-coming-soon/);
+});
+
+test("Facebook Page-token connect is exposed without enabling personal profiles", async () => {
+  const [html, app] = await Promise.all([
+    read("apps/web/public/index.html"),
+    read("apps/web/public/app.js"),
+  ]);
+
+  assert.match(html, /id="facebookModal"/);
+  assert.match(html, /id="facebookPageId"/);
+  assert.match(html, /id="facebookPageToken"/);
+  assert.match(html, /Page access token/);
+  assert.match(app, /openFacebookConnect/);
+  assert.match(app, /\/api\/connect\/facebook/);
+  assert.match(app, /data-connect-oauth/);
+  assert.match(app, /Facebook Page connected/);
 });
 
 test("TikTok compose exposes auto-post and explicit draft with the audit link", async () => {

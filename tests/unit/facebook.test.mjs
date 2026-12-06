@@ -117,6 +117,70 @@ test("Facebook code exchange stores the Page id, name and Page token", async () 
   assert.equal(calls.length, 3);
 });
 
+test("Facebook Page-token connect validates the Page and stores the token", async () => {
+  const { ctx, calls } = makeContext({
+    onFetch: (call) => {
+      const url = new URL(call.url);
+      assert.equal(url.pathname.endsWith("/me"), true);
+      assert.equal(url.searchParams.get("fields"), "id,name,picture{url}");
+      assert.equal(call.init.headers.Authorization, "Bearer page-token");
+      assert.equal(url.searchParams.get("access_token"), null);
+      return {
+        id: "page-1",
+        name: "Relay Demo Page",
+        picture: { data: { url: "https://cdn.test/page.png" } },
+      };
+    },
+  });
+
+  const result = await new FacebookAdapter().connectWithPageToken(ctx, {
+    pageId: "page-1",
+    token: "page-token",
+  });
+
+  assert.equal(result.profile.externalId, "page-1");
+  assert.equal(result.profile.handle, "Relay Demo Page");
+  assert.equal(result.profile.avatarUrl, "https://cdn.test/page.png");
+  assert.equal(result.tokens.accessToken, "page-token");
+  assert.equal(calls.length, 1);
+});
+
+test("Facebook Page-token connect rejects a personal user token", async () => {
+  const { ctx } = makeContext({
+    onFetch: () => ({ id: "user-1", name: "A Person" }),
+  });
+
+  await assert.rejects(
+    () => new FacebookAdapter().connectWithPageToken(ctx, { pageId: "page-1", token: "user-token" }),
+    (error) => error.code === "facebook_page_token_invalid",
+  );
+});
+
+test("Facebook Page-token connect rejects an invalid token response", async () => {
+  const { ctx } = makeContext({
+    onFetch: () => new Response(JSON.stringify({
+      error: { message: "Invalid OAuth access token", code: 190 },
+    }), { status: 400, headers: { "content-type": "application/json" } }),
+  });
+
+  await assert.rejects(
+    () => new FacebookAdapter().connectWithPageToken(ctx, { pageId: "page-1", token: "bad-token" }),
+    (error) => error.code === "facebook_page_token_invalid",
+  );
+});
+
+test("Facebook Page-token connect requires both fields", async () => {
+  const { ctx } = makeContext({ onFetch: () => ({}) });
+  await assert.rejects(
+    () => new FacebookAdapter().connectWithPageToken(ctx, { pageId: "", token: "page-token" }),
+    (error) => error.code === "facebook_page_id_required",
+  );
+  await assert.rejects(
+    () => new FacebookAdapter().connectWithPageToken(ctx, { pageId: "page-1", token: "" }),
+    (error) => error.code === "facebook_page_token_required",
+  );
+});
+
 test("Facebook publishes text, a link, one photo, a multi-photo post and a video", async () => {
   for (const [label, media, endpoint, expected] of [
     ["text", [], "/v23.0/page-1/feed", { message: "Hello from the Page" }],

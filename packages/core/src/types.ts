@@ -389,6 +389,12 @@ export interface TokenConnectRequest {
   channel: string;
 }
 
+/** A Facebook Page access token supplied by an app admin for their own Page. */
+export interface PageTokenConnectRequest {
+  pageId: string;
+  token: string;
+}
+
 export interface ConnectResult {
   profile: ProfileInfo;
   tokens: OAuthTokens;
@@ -725,6 +731,8 @@ export interface PlatformAdapter {
   exchange(ctx: AdapterContext, req: ExchangeRequest): Promise<ConnectResult>;
   /** Token-connect platforms (Telegram) skip OAuth. */
   connectWithToken?(ctx: AdapterContext, req: TokenConnectRequest): Promise<ConnectResult>;
+  /** Facebook Page-token connect for an app admin's own Page. */
+  connectWithPageToken?(ctx: AdapterContext, req: PageTokenConnectRequest): Promise<ConnectResult>;
   publish(ctx: AdapterContext, input: PublishInput): Promise<PublishResult>;
   refresh?(ctx: AdapterContext, tokens: OAuthTokens): Promise<OAuthTokens>;
   /** Read-only: recent posts plus their replies. Currently implemented by Threads. */

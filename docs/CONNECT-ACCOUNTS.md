@@ -88,18 +88,31 @@ picker would require separate TikTok Business API approval and is not enabled in
 
 ## Facebook Page and personal profile
 
-Both cards are now visible in **Accounts**, but neither can be connected from this build:
+Both cards are visible in **Accounts**. Only the Page path can publish.
 
-- **Facebook Page:** the Page adapter is built and tested, but production is waiting on a valid
-  Facebook app, Meta App Review/Business Verification for `pages_show_list`,
-  `pages_read_engagement` and `pages_manage_posts`, and Page-admin access. Until then the card says
-  **Coming soon**.
-- **Facebook personal profile:** Meta does not allow third-party apps to publish to a personal
-  timeline. Relay shows the card for visibility, but it will remain unavailable unless Meta changes
-  that policy. Use a Page instead.
+### Connect your own Page now with a Page token
 
-Do not set `RELAY_ENABLE_FACEBOOK=1` in production until the Meta review and credentials are ready;
-the existing Page adapter and feature flag will then replace the coming-soon Page card.
+This works for a Page you administer, while the Meta app is still in development/testing. It
+does not require full App Review for your own Page.
+
+1. Open [Graph API Explorer](https://developers.facebook.com/tools/explorer/), choose the Relay
+   Meta app, and request `pages_show_list`, `pages_read_engagement` and `pages_manage_posts`.
+2. Generate a **User access token**, call `GET /me/accounts`, and copy the target Page `id` and its
+   `access_token`. The Page token is the credential Relay needs; a personal user token is rejected.
+3. In Relay **Accounts → Facebook Page → Connect Facebook Page**, paste the Page ID and Page token.
+   Relay validates the token against `/me` and stores it encrypted.
+4. Prefer a long-lived Page token. If the token is revoked or expires, reconnect with a new one.
+
+The **Sign in with Facebook instead** link is the OAuth path. It needs a Facebook Login for Business
+configuration (`FACEBOOK_CONFIG_ID`) and app credentials. Use it when available; the Page-token path
+is the fallback for an app that is not yet configured for OAuth.
+
+**Facebook personal profile:** Meta does not allow third-party apps to publish to a personal
+timeline. Relay shows the card for visibility, but it will remain unavailable unless Meta changes
+that policy. Use a Page instead.
+
+For **other people's Pages**, Meta Business Verification and App Review for the three Page
+permissions are still required. Do not treat the Page-token beta path as a replacement for review.
 
 ## Telegram channel (~2 minutes, no app review)
 

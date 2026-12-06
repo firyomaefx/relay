@@ -116,8 +116,8 @@
       name: "Facebook Page",
       glyph: "f",
       tagline: "Text, photos and video on a Page.",
-      connectLabel: "Sign in with Facebook",
-      emptyNote: "No Facebook Page connected. A Page is required, not a personal profile.",
+      connectLabel: "Connect Facebook Page",
+      emptyNote: "No Facebook Page connected. A Page is required, not a personal profile. You can use a Page access token now.",
       envId: "FACEBOOK_CLIENT_ID",
       envSecret: "FACEBOOK_CLIENT_SECRET",
       docs: "developers.facebook.com",
@@ -135,8 +135,8 @@
       name: "Facebook Page",
       glyph: "f",
       tagline: "Text, photos and video on a Page.",
-      note: "Page publishing is built, but it is waiting on Meta app review and valid Facebook app credentials.",
-      foot: "Meta review pending",
+      note: "Page publishing is built. Enable Facebook to connect your own Page with a Page access token; customer Pages need Meta review.",
+      foot: "Page token beta",
       badge: "Coming soon",
     },
     {
@@ -2938,14 +2938,21 @@
             <span>${escapeHtml(needsSetup ? "Set up LinkedIn app" : meta.connectLabel)}</span>
             ${ICONS.arrow}
           </button>
+          ${platform === "facebook" ? `<button class="link-btn" type="button" data-connect-oauth="facebook">Sign in with Facebook (OAuth setup required)</button>` : ""}
           ${meta.mobileNote ? `<p class="account-mobile-note">${escapeHtml(meta.mobileNote)}</p>` : ""}
         </div>`;
 
-    const credentialFoot = meta.tokenConnect
-      ? `<span>Bot token · encrypted with the account</span><span class="status-badge" data-tone="${account ? "live" : "neutral"}">${account ? "Connected" : "Needs token"}</span>`
-      : credential?.configured
-        ? `<span>App credentials · ${credential.source === "env" ? "environment" : "saved locally"}</span><span class="status-badge" data-tone="live">Configured</span>`
-        : `<span>No app credentials</span><button class="link-btn" type="button" data-goto="settings">Add credentials</button>`;
+    const credentialFoot = platform === "facebook"
+      ? account
+        ? `<span>Page token · encrypted with the account</span><span class="status-badge" data-tone="live">Connected</span>`
+        : credential?.configured
+          ? `<span>App credentials · ${credential.source === "env" ? "environment" : "saved locally"}</span><span class="status-badge" data-tone="live">Configured</span>`
+          : `<span>Page token or app credentials</span><button class="link-btn" type="button" data-goto="settings">Add credentials</button>`
+      : meta.tokenConnect
+        ? `<span>Bot token · encrypted with the account</span><span class="status-badge" data-tone="${account ? "live" : "neutral"}">${account ? "Connected" : "Needs token"}</span>`
+        : credential?.configured
+          ? `<span>App credentials · ${credential.source === "env" ? "environment" : "saved locally"}</span><span class="status-badge" data-tone="live">Configured</span>`
+          : `<span>No app credentials</span><button class="link-btn" type="button" data-goto="settings">Add credentials</button>`;
 
     return `<div class="bezel account-card reveal" data-platform="${platform}" style="--i:${index}">
       <section class="panel" aria-label="${escapeAttr(meta.name)} account">
@@ -3000,8 +3007,8 @@
       },
       {
         num: "04",
-        title: "Facebook is visible, not live yet",
-        text: "Page publishing is waiting on Meta app review. Personal profiles are not supported by Meta's publishing API, so both stay marked Coming soon until that changes.",
+        title: "Facebook Page token beta",
+        text: "When Facebook is enabled, connect your own Page with a Page access token. Personal profiles cannot use Meta's publishing API, and other people's Pages still require Meta review.",
       },
       {
         num: "05",
@@ -3010,6 +3017,78 @@
       },
     ].map((note) => `<div class="note-item"><p class="note-num">${note.num}</p><h4>${escapeHtml(note.title)}</h4><p>${escapeHtml(note.text)}</p></div>`).join("");
     observeReveals(els.accountsGrid);
+  }
+
+  let facebookAccountId = null;
+
+  function openFacebookConnect(options = {}) {
+    facebookAccountId = options.accountId ?? null;
+    els.facebookForm.reset();
+    els.facebookError.hidden = true;
+    els.facebookError.textContent = "";
+    const existing = facebookAccountId
+      ? state.accounts.find((entry) => entry.id === facebookAccountId)
+      : null;
+    if (existing?.externalId) els.facebookPageId.value = existing.externalId;
+    els.facebookModal.hidden = false;
+    document.body.classList.add("is-locked");
+    window.requestAnimationFrame(() => {
+      els.facebookModal.classList.add("is-open");
+      els.facebookPageId.focus();
+    });
+  }
+
+  function closeFacebookConnect() {
+    if (!els.facebookModal || els.facebookModal.hidden) return;
+    els.facebookModal.classList.remove("is-open");
+    document.body.classList.remove("is-locked");
+    window.setTimeout(() => {
+      els.facebookModal.hidden = true;
+      els.facebookPageToken.value = "";
+      if (facebookAccountId) {
+        const button = document.querySelector(`[data-connect="facebook"][data-account-id="${facebookAccountId}"]`);
+        if (button instanceof HTMLButtonElement) button.focus();
+      }
+    }, 260);
+  }
+
+  async function submitFacebookConnect(event) {
+    event.preventDefault();
+    const pageId = els.facebookPageId.value.trim();
+    const pageToken = els.facebookPageToken.value.trim();
+    const label = els.facebookLabel.value.trim();
+    if (!pageId || !pageToken) {
+      els.facebookError.textContent = "Enter the Facebook Page ID and Page access token.";
+      els.facebookError.hidden = false;
+      return;
+    }
+    els.facebookError.hidden = true;
+    els.facebookConnect.disabled = true;
+    els.facebookConnect.textContent = "Connecting…";
+    try {
+      const result = await api("/api/connect/facebook", {
+        method: "POST",
+        body: {
+          pageId,
+          pageToken,
+          ...(label ? { label } : {}),
+          ...(facebookAccountId ? { accountId: facebookAccountId } : {}),
+        },
+      });
+      closeFacebookConnect();
+      toast({
+        tone: "success",
+        title: "Facebook Page connected",
+        text: `${result.account?.displayName ?? result.account?.handle ?? "The Page"} is ready to publish.`,
+      });
+      await refreshAll();
+    } catch (error) {
+      els.facebookError.textContent = error.message;
+      els.facebookError.hidden = false;
+    } finally {
+      els.facebookConnect.disabled = false;
+      els.facebookConnect.textContent = "Connect Page";
+    }
   }
 
   let telegramAccountId = null;
@@ -3091,6 +3170,11 @@
       openTelegramConnect(options);
       return;
     }
+    if (platform === "facebook" && !options.oauth) {
+      openFacebookConnect(options);
+      return;
+    }
+    const { oauth: _oauth, ...requestOptions } = options;
     const credential = state.credentials.find((entry) => entry.platform === platform);
     if (platform === "linkedin" && !credential?.configured) {
       toast({ tone: "info", title: "LinkedIn app setup needed", text: "Add LinkedIn client ID and secret in Settings before signing in." });
@@ -3104,7 +3188,7 @@
       connectButton.textContent = "Connecting…";
     }
     try {
-      const result = await api(`/api/connect/${platform}`, { method: "POST", body: options });
+      const result = await api(`/api/connect/${platform}`, { method: "POST", body: requestOptions });
       if (result.mode === "redirect") {
         toast({ tone: "info", title: `Opening ${PLATFORM_META[platform].name}`, text: "You will return here when sign-in finishes." });
         window.location.assign(result.url);
@@ -4435,6 +4519,14 @@
       telegramConnect: $("#telegramConnect"),
       telegramEyebrow: $("#telegramEyebrow"),
       telegramTitle: $("#telegramTitle"),
+      facebookModal: $("#facebookModal"),
+      facebookForm: $("#facebookForm"),
+      facebookPageId: $("#facebookPageId"),
+      facebookPageToken: $("#facebookPageToken"),
+      facebookLabel: $("#facebookLabel"),
+      facebookError: $("#facebookError"),
+      facebookCancel: $("#facebookCancel"),
+      facebookConnect: $("#facebookConnect"),
       screens: $$(".screen"),
       navItems: $$(".nav-item"),
       navEmailBadge: $("#navEmailBadge"),
@@ -4785,6 +4877,11 @@
         togglePlatform(target.dataset.target);
         return;
       }
+      const oauthConnect = event.target.closest("[data-connect-oauth]");
+      if (oauthConnect) {
+        void connectPlatform(oauthConnect.dataset.connectOauth, { oauth: true });
+        return;
+      }
       const connect = event.target.closest("[data-connect]");
       if (connect) {
         void connectPlatform(connect.dataset.connect, connect.dataset.accountId ? { accountId: connect.dataset.accountId } : {});
@@ -5103,8 +5200,18 @@
     els.telegramForm.addEventListener("submit", (event) => void submitTelegramConnect(event));
     els.telegramCancel.addEventListener("click", closeTelegramConnect);
     els.telegramModal.querySelector("[data-close-telegram]")?.addEventListener("click", closeTelegramConnect);
+    els.facebookForm?.addEventListener("submit", (event) => void submitFacebookConnect(event));
+    els.facebookCancel?.addEventListener("click", closeFacebookConnect);
+    els.facebookModal?.querySelector("[data-close-facebook]")?.addEventListener("click", closeFacebookConnect);
 
     document.addEventListener("keydown", (event) => {
+      if (!modalResolver && els.facebookModal && !els.facebookModal.hidden) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeFacebookConnect();
+        }
+        return;
+      }
       if (!modalResolver && els.telegramModal && !els.telegramModal.hidden) {
         if (event.key === "Escape") {
           event.preventDefault();

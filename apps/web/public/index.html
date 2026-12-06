@@ -8,8 +8,8 @@
   <meta name="description" content="Relay publishing console." />
   <title>Relay</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css?v=20261207fbtt1" />
-  <script src="/app.js?v=20261207fbtt1" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261207fbpage1" />
+  <script src="/app.js?v=20261207fbpage1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -1176,6 +1176,37 @@
           <div class="modal-actions">
             <button class="ghost-btn" id="telegramCancel" type="button">Cancel</button>
             <button class="primary-btn modal-primary" id="telegramConnect" type="submit">Connect channel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-root" id="facebookModal" hidden>
+    <div class="modal-scrim" data-close-facebook></div>
+    <div class="bezel modal-card" role="dialog" aria-modal="true" aria-labelledby="facebookTitle" aria-describedby="facebookIntro">
+      <div class="modal-core">
+        <p class="panel-eyebrow">Facebook Page</p>
+        <h2 class="modal-title" id="facebookTitle">Connect a Page</h2>
+        <p class="modal-body" id="facebookIntro">Use a <strong>Page access token</strong> for an app admin's own Page. In <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noreferrer noopener">Graph API Explorer</a>, select the Meta app, request <code>pages_show_list</code>, <code>pages_read_engagement</code> and <code>pages_manage_posts</code>, then copy the Page id and Page token from <code>/me/accounts</code>.</p>
+        <form class="telegram-form" id="facebookForm" autocomplete="off">
+          <label class="field" for="facebookPageId">
+            <span class="field-label">Facebook Page ID</span>
+            <input class="input mono-input" id="facebookPageId" name="pageId" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 1234567890" required />
+          </label>
+          <label class="field" for="facebookPageToken">
+            <span class="field-label">Page access token</span>
+            <input class="input mono-input" id="facebookPageToken" name="pageToken" type="password" autocomplete="new-password" spellcheck="false" placeholder="EAAB…" required />
+          </label>
+          <label class="field" for="facebookLabel">
+            <span class="field-label">Label <span class="muted">(optional)</span></span>
+            <input class="input" id="facebookLabel" name="label" type="text" autocomplete="off" maxlength="60" placeholder="e.g. Main Page" />
+          </label>
+          <p class="telegram-help">This must be a Page token, not a personal user token. It is stored encrypted and used only to publish to this Page. Public pages for other people still require Meta App Review.</p>
+          <p class="telegram-error" id="facebookError" role="alert" hidden></p>
+          <div class="modal-actions">
+            <button class="ghost-btn" id="facebookCancel" type="button">Cancel</button>
+            <button class="primary-btn modal-primary" id="facebookConnect" type="submit">Connect Page</button>
           </div>
         </form>
       </div>

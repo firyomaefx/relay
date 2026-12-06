@@ -86,6 +86,7 @@ import type {
   ThreadsOwnPost,
   ThreadsReplyResult,
   TokenConnectRequest,
+  PageTokenConnectRequest,
   EmailLibraryEntry,
   EmailProgramView,
   EmailAutomationState,
@@ -750,6 +751,45 @@ export class RelayService {
     }
     const request: TokenConnectRequest = { token: trimmedToken, channel: trimmedChannel };
     const result = await adapter.connectWithToken(this.adapterContext(), request);
+    return this.saveAccount(
+      platform,
+      result.profile,
+      result.tokens,
+      this.adapterIsLive(adapter) ? "live" : "mock",
+      result.scopes,
+      options,
+    );
+  }
+
+  /**
+   * Connect a Facebook Page with a Page access token. This is the owner/beta
+   * path while the Meta app has no approved Login-for-Business configuration.
+   */
+  async connectWithPageToken(
+    platform: PlatformId,
+    token: string,
+    pageId: string,
+    options: { accountId?: string; label?: string } = {},
+  ): Promise<Account> {
+    const adapter = this.getAdapter(platform);
+    if (!adapter.connectWithPageToken) {
+      throw new RelayError(
+        `${platform} does not support Page-token connect`,
+        "connect_page_token_unsupported",
+        undefined,
+        400,
+      );
+    }
+    const trimmedToken = token.trim();
+    const trimmedPageId = pageId.trim();
+    if (!trimmedToken) {
+      throw new RelayError("Page access token is required", "connect_page_token_missing", undefined, 400);
+    }
+    if (!trimmedPageId) {
+      throw new RelayError("Facebook Page ID is required", "connect_page_id_missing", undefined, 400);
+    }
+    const request: PageTokenConnectRequest = { token: trimmedToken, pageId: trimmedPageId };
+    const result = await adapter.connectWithPageToken(this.adapterContext(), request);
     return this.saveAccount(
       platform,
       result.profile,
