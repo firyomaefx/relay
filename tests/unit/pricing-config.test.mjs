@@ -17,6 +17,9 @@ test("production price config grants $0.50 in free credit and excludes X and Bre
   assert.equal(config.prices.linkedin.text, 20);
   assert.equal(config.prices.linkedin.image, 20);
   assert.equal(config.prices.linkedin.video, 40);
+  assert.equal(config.prices.telegram.text, 20);
+  assert.equal(config.prices.telegram.image, 20);
+  assert.equal(config.prices.telegram.video, 40);
   assert.equal(config.prices.brevo.transactional, 15);
   assert.equal(config.prices.brevo.campaign, 50);
 });

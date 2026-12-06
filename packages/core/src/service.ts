@@ -85,6 +85,7 @@ import type {
   ThreadsCommentsResult,
   ThreadsOwnPost,
   ThreadsReplyResult,
+  TokenConnectRequest,
   EmailLibraryEntry,
   EmailProgramView,
   EmailAutomationState,
@@ -105,6 +106,7 @@ const UNSUPPORTED_EDIT_REASON: Record<PlatformId, string> = {
   instagram: "Unsupported: the Instagram API has no endpoint to edit posts.",
   youtube: "Unsupported: Relay's YouTube login cannot edit uploaded videos.",
   linkedin: "LinkedIn edit is not available in this build.",
+  telegram: "Telegram posts cannot be edited through Relay.",
   facebook: "Facebook Page edit is not available in this build.",
   brevo: "Brevo does not support editing sent email through Relay.",
 };
@@ -117,6 +119,7 @@ const UNSUPPORTED_DELETE_REASON: Record<PlatformId, string> = {
   youtube:
     "Unsupported: Relay's YouTube login only has upload and read access, which cannot delete videos. Delete it in YouTube Studio.",
   linkedin: "LinkedIn delete is not available in this build. Delete the post in LinkedIn.",
+  telegram: "Telegram posts cannot be deleted through Relay.",
   facebook: "Facebook Page delete is not available in this build. Delete the post on the Page.",
   brevo: "Cancel scheduled Brevo email with relay_cancel while the job is still queued or delegated.",
 };
@@ -717,6 +720,46 @@ export class RelayService {
     return account;
   }
 
+  /**
+   * Connect a token-based platform (Telegram). The token is validated by the
+   * adapter and then encrypted with the account secret; it is never stored in
+   * the shared app-credentials file.
+   */
+  async connectWithToken(
+    platform: PlatformId,
+    token: string,
+    channel: string,
+    options: { accountId?: string; label?: string } = {},
+  ): Promise<Account> {
+    const adapter = this.getAdapter(platform);
+    if (!adapter.connectWithToken) {
+      throw new RelayError(
+        `${platform} does not support token connect`,
+        "connect_token_unsupported",
+        undefined,
+        400,
+      );
+    }
+    const trimmedToken = token.trim();
+    const trimmedChannel = channel.trim();
+    if (!trimmedToken) {
+      throw new RelayError("Bot token is required", "connect_token_missing", undefined, 400);
+    }
+    if (!trimmedChannel) {
+      throw new RelayError("Channel is required", "connect_channel_missing", undefined, 400);
+    }
+    const request: TokenConnectRequest = { token: trimmedToken, channel: trimmedChannel };
+    const result = await adapter.connectWithToken(this.adapterContext(), request);
+    return this.saveAccount(
+      platform,
+      result.profile,
+      result.tokens,
+      this.adapterIsLive(adapter) ? "live" : "mock",
+      result.scopes,
+      options,
+    );
+  }
+
   async beginConnect(platform: PlatformId, options: { redirectBase?: string; accountId?: string; label?: string } = {}): Promise<BeginConnectResult> {
     const adapter = this.getAdapter(platform);
     const ctx = this.adapterContext();
@@ -727,6 +770,15 @@ export class RelayService {
       this.env.YOUTUBE_REDIRECT_BASE?.trim() || `http://localhost:${this.env.RELAY_PORT?.trim() || "4317"}`;
     const base = (options.redirectBase ?? (platform === "youtube" ? youtubeBase : this.consoleUrl)).replace(/\/+$/, "");
     const redirectUri = `${base}/auth/callback/${platform}`;
+
+    if (platform === "telegram") {
+      throw new RelayError(
+        "Telegram uses a bot token, not OAuth. Connect with a bot token and channel from Accounts or relay_connect.",
+        "telegram_token_required",
+        undefined,
+        400,
+      );
+    }
 
     if (!this.adapterIsLive(adapter)) {
       const result = await adapter.authorize(ctx, { state: "mock", codeVerifier: "mock", redirectUri });

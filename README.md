@@ -1,8 +1,8 @@
-# One post. Six platforms. Zero tab-juggling.
+# One post. Seven platforms. Zero tab-juggling.
 
 **Relay is the publishing control plane for sellers and small teams — a browser console plus an MCP server that lets Claude, ChatGPT, Codex or Cursor work the same queue.**
 
-Write once, review once, and show up on **X, Threads, TikTok, YouTube, Instagram and LinkedIn**. Do it yourself in the console, or hand the scheduling to an AI agent. Either way, you approve what goes out.
+Write once, review once, and show up on **X, Threads, TikTok, YouTube, Instagram, LinkedIn and Telegram**. Do it yourself in the console, or hand the scheduling to an AI agent. Either way, you approve what goes out.
 
 <p align="center">
   <a href="https://relay.duitpoket.fun"><img alt="Live" src="https://img.shields.io/badge/live-relay.duitpoket.fun-1e6b4f?style=flat-square"></a>
@@ -32,7 +32,7 @@ Write once, review once, and show up on **X, Threads, TikTok, YouTube, Instagram
 
 | Promise | What it means |
 |---|---|
-| **One queue, six channels** | Stop rebuilding the same post in six upload screens. Write once, adapt per platform, schedule, and keep one history. |
+| **One queue, seven channels** | Stop rebuilding the same post in seven upload screens. Write once, adapt per platform, schedule, and keep one history. |
 | **Human or agent, same control plane** | The console and the MCP server share accounts, validation, queue and history. Use whichever is faster. |
 | **Pay for what publishes** | Billing is per successful platform-part. Failed posts are not charged. No monthly seat fee. |
 | **Performance where you publish** | Home shows free views, likes and comments for recent posts — without adding another analytics tab. |
@@ -49,11 +49,11 @@ flowchart LR
     A["Claude / ChatGPT / Codex / Cursor"] --> M["Relay MCP"]
     C --> Q["Queue + scheduler"]
     M --> Q
-    Q --> P["X · Threads · TikTok · YouTube · Instagram · LinkedIn"]
+    Q --> P["X · Threads · TikTok · YouTube · Instagram · LinkedIn · Telegram"]
     Q --> H["History + performance"]
 ```
 
-1. **Connect** each platform once with OAuth.
+1. **Connect** each platform once with OAuth, or connect Telegram with a bot token.
 2. **Compose** once; Relay validates media, length and platform rules.
 3. **Review** the per-platform preview and price.
 4. **Publish now or schedule.** Relay quotes, reserves, settles and records the result.
@@ -115,9 +115,10 @@ Relay loads the repo-root `.env` automatically. In production, use your service 
 | **YouTube** | ✅ | Views, likes, comments | YouTube Data API quota |
 | **Instagram** | ✅ | Views, reach, likes, comments | Professional account + insights scope |
 | **LinkedIn** | ✅ | — | LinkedIn app approval and Share on LinkedIn |
+| **Telegram** | ✅ | — | BotFather bot token + a channel where the bot is administrator with Post messages |
 | **Facebook Pages** | Pending Meta review | — | Built and waiting on Meta approval |
 
-Each network has its own developer app, scopes, redirect URI and quota. Relay talks to official APIs only — no scraping and no browser automation.
+Each network has its own developer app, scopes, redirect URI and quota. Relay talks to official APIs only — no scraping and no browser automation. Telegram needs no developer app or OAuth; it connects with a bot token and a channel id/username.
 
 Start here:
 
@@ -187,7 +188,7 @@ Relay quotes before publishing, reserves the paid portion, and settles only what
 
 | I want to… | Read |
 |---|---|
-| Connect X, Threads, TikTok, YouTube, Instagram or LinkedIn | [CONNECT-ACCOUNTS.md](docs/CONNECT-ACCOUNTS.md) |
+| Connect X, Threads, TikTok, YouTube, Instagram, LinkedIn or Telegram | [CONNECT-ACCOUNTS.md](docs/CONNECT-ACCOUNTS.md) |
 | Create developer apps and go live | [GOING-LIVE.md](docs/GOING-LIVE.md) |
 | Connect an AI assistant | [connect-ai.md](docs/operations/connect-ai.md) |
 | Understand approval and registration | [temporary-registration.md](docs/operations/temporary-registration.md) |
@@ -205,7 +206,7 @@ Relay quotes before publishing, reserves the paid portion, and settles only what
 | `apps/web` | Browser console, OAuth callbacks, scheduler host |
 | `apps/mcp` | MCP server (stdio + authenticated HTTP), cloud entry |
 | `packages/core` | Service, validation, encrypted store, scheduler, previews |
-| `packages/platforms` | X, Threads, TikTok, YouTube, Instagram and LinkedIn adapters |
+| `packages/platforms` | X, Threads, TikTok, YouTube, Instagram, LinkedIn and Telegram adapters |
 | `packages/cloud` | Cloud store, pricing, ledger, tenants and rate limits |
 | `packages/connector` | MCP connector artifacts and client matrix |
 | `deploy` | systemd units, deploy scripts and Cloudflare example |
@@ -252,6 +253,7 @@ node tools/audit-live-links.mjs
 - **Threads, TikTok and Instagram insights** need extra scopes, app approval and a reconnect on some accounts.
 - **Platform posting depends on app approval and quotas.** TikTok audit, Meta review, YouTube quota and LinkedIn permissions all apply.
 - **Facebook Pages is waiting on Meta review.**
+- **Telegram needs a bot that is a channel administrator.** The bot token alone cannot identify a channel; Relay also asks for the channel `@username` or numeric `-100…` id. Telegram has no free post-view analytics, comments or native scheduling in Relay.
 - **Multi-account is not generally available yet.** The current release exposes one account per platform.
 - **Full live end-to-end** depends on real credentials, approved apps and content.
 

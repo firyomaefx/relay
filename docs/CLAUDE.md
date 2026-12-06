@@ -12,7 +12,7 @@ Every task in this workspace starts and ends with TypeSafe AI Jev:
 This applies to small tasks too. Do not report a task complete without the Jev check.
 
 Relay speaks the Model Context Protocol over stdio, so both **Claude Desktop** and **Claude Code**
-can call it directly. Once connected, Claude can connect your X / Threads / TikTok accounts,
+can call it directly. Once connected, Claude can connect your X / Threads / TikTok / Telegram accounts,
 validate drafts, publish or schedule posts, and show queue/history — using your local Relay data
 directory and encrypted tokens.
 
@@ -76,7 +76,7 @@ Remove it again with `claude mcp remove relay -s user`.
 | Tool | Use |
 | --- | --- |
 | `relay_accounts` | Which accounts are connected (live vs simulated) |
-| `relay_connect` / `relay_disconnect` | Sign in or remove an account |
+| `relay_connect` / `relay_disconnect` | Sign in with OAuth, or connect Telegram with `bot_token` + `channel` |
 | `relay_post` | Publish or schedule text/media/threads, per-platform options |
 | `relay_validate` | Check limits and issues without posting |
 | `relay_queue` / `relay_cancel` | Manage scheduled jobs |
@@ -101,6 +101,10 @@ Example prompts:
 3. `relay_connect` opens the platform’s sign-in page in your browser (live mode).
 4. Approve access — the console exchanges the code and stores encrypted tokens in `.data/`.
 5. Ask Claude to run `relay_accounts` to confirm the account is now **live**.
+
+Telegram does not open a browser. Call `relay_connect` with `platform: "telegram"`, `bot_token` and
+`channel` (`@username` or numeric `-100…` id) after adding the bot to the channel as an administrator
+with **Post messages**.
 
 ## Troubleshooting
 

@@ -1832,6 +1832,30 @@ if (resource === "mcp" && segments[2] === "connection") {
     const accounts = await relay.accounts();
     assertAccountCanConnect(accounts, platform, requestedId);
     const accountId = requestedId;
+    if (platform === "telegram") {
+      const token = typeof body.token === "string"
+        ? body.token.trim()
+        : typeof body.botToken === "string"
+          ? body.botToken.trim()
+          : "";
+      const channel = typeof body.channel === "string"
+        ? body.channel.trim()
+        : typeof body.channelId === "string"
+          ? body.channelId.trim()
+          : "";
+      if (!token) {
+        throw new RelayError("Paste the bot token from BotFather.", "telegram_token_required", undefined, 400);
+      }
+      if (!channel) {
+        throw new RelayError("Enter the channel @username or numeric -100… id.", "telegram_channel_required", undefined, 400);
+      }
+      const account = await relay.connectWithToken("telegram", token, channel, {
+        ...(label ? { label } : {}),
+        ...(accountId ? { accountId } : {}),
+      });
+      sendJson(res, 200, { mode: "connected", account });
+      return;
+    }
     if (platform === "brevo" && typeof body.apiKey === "string" && body.apiKey.trim()) {
       const account = await relay.connectWithApiKey("brevo", body.apiKey.trim(), {
         ...(label ? { label } : {}),

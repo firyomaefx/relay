@@ -4,13 +4,13 @@
  * This file is the integration surface between core, platforms, MCP and the web app.
  */
 
-export type PlatformId = "x" | "threads" | "tiktok" | "youtube" | "instagram" | "linkedin" | "facebook" | "brevo";
+export type PlatformId = "x" | "threads" | "tiktok" | "youtube" | "instagram" | "linkedin" | "telegram" | "facebook" | "brevo";
 
 /** Every known platform. Optional platforms are registered only when enabled. */
-export const PLATFORM_IDS = ["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "facebook", "brevo"] as const satisfies readonly PlatformId[];
+export const PLATFORM_IDS = ["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "telegram", "facebook", "brevo"] as const satisfies readonly PlatformId[];
 
 /** Platforms Relay can run without an optional feature flag. */
-export const CORE_PLATFORM_IDS = ["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "brevo"] as const satisfies readonly PlatformId[];
+export const CORE_PLATFORM_IDS = ["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "telegram", "brevo"] as const satisfies readonly PlatformId[];
 
 export function isPlatformId(value: unknown): value is PlatformId {
   return typeof value === "string" && (PLATFORM_IDS as readonly string[]).includes(value);
@@ -324,6 +324,8 @@ export interface PlatformLimits {
    * - mixed: depends on media kind (TikTok: video direct, photos by URL)
    */
   mediaUpload: "direct" | "url" | "mixed";
+  /** Maximum text length when the post includes media (Telegram caption limit). */
+  captionMaxLength?: number;
   notes?: string;
 }
 
@@ -375,6 +377,13 @@ export interface ExchangeRequest {
   state: string;
   codeVerifier: string;
   redirectUri: string;
+}
+
+/** Token-based connect for platforms that do not use OAuth (Telegram bot tokens). */
+export interface TokenConnectRequest {
+  token: string;
+  /** Destination channel: @username or numeric chat id. */
+  channel: string;
 }
 
 export interface ConnectResult {
@@ -711,6 +720,8 @@ export interface PlatformAdapter {
   isLive(ctx: AdapterContext): boolean;
   authorize(ctx: AdapterContext, req: AuthorizeRequest): Promise<AuthorizeResult>;
   exchange(ctx: AdapterContext, req: ExchangeRequest): Promise<ConnectResult>;
+  /** Token-connect platforms (Telegram) skip OAuth. */
+  connectWithToken?(ctx: AdapterContext, req: TokenConnectRequest): Promise<ConnectResult>;
   publish(ctx: AdapterContext, input: PublishInput): Promise<PublishResult>;
   refresh?(ctx: AdapterContext, tokens: OAuthTokens): Promise<OAuthTokens>;
   /** Read-only: recent posts plus their replies. Currently implemented by Threads. */

@@ -36,7 +36,7 @@ import { openInBrowser } from "./open.js";
 
 const DEFAULT_HISTORY_LIMIT = 50;
 
-const platformEnum = z.enum(["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "facebook", "brevo"]);
+const platformEnum = z.enum(["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "telegram", "facebook", "brevo"]);
 
 const mediaSchema = z.object({
   path: z
@@ -130,7 +130,7 @@ const platformOptionsSchema = z.object({
 const postInputSchema = z.object({
   platforms: z
     .array(z.string())
-    .describe('Target platforms: one or more of "x", "threads", "tiktok", "youtube", "instagram".'),
+    .describe('Target platforms: one or more of "x", "threads", "tiktok", "youtube", "instagram", "linkedin", "telegram".'),
   account_ids: z
     .record(platformEnum, z.string())
     .optional()
@@ -178,7 +178,7 @@ const postInputSchema = z.object({
 
 const connectInputSchema = z.object({
   platform: platformEnum.describe(
-    'Platform to connect: "x", "threads", "tiktok", "youtube", "instagram", "linkedin", "brevo", or "facebook" (when the Facebook Pages flag is enabled).',
+    'Platform to connect: "x", "threads", "tiktok", "youtube", "instagram", "linkedin", "telegram", "brevo", or "facebook" (when the Facebook Pages flag is enabled).',
   ),
   account_id: z.string().min(1).optional().describe("Optional existing account id for reconnect. One account per platform is included today; multi-account is coming soon."),
   label: z.string().min(1).max(60).optional().describe("Optional visible label, e.g. Agency X."),
@@ -187,10 +187,20 @@ const connectInputSchema = z.object({
     .min(8)
     .optional()
     .describe("Brevo only: API key from app.brevo.com (use instead of OAuth)."),
+  bot_token: z
+    .string()
+    .min(20)
+    .optional()
+    .describe("Telegram only: bot token from BotFather. Prefer the console Accounts form for secret entry."),
+  channel: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Telegram only: channel @username or numeric -100… id. Add the bot as a channel administrator with Post messages first."),
 });
 
 const disconnectInputSchema = z.object({
-  platform: platformEnum.describe('Platform to disconnect: "x", "threads", "tiktok", "youtube", "instagram", "linkedin" or "facebook".'),
+  platform: platformEnum.describe('Platform to disconnect: "x", "threads", "tiktok", "youtube", "instagram", "linkedin", "telegram", "brevo" or "facebook".'),
   account_id: z.string().min(1).optional().describe("Optional account id; omit to disconnect the platform account."),
 });
 
@@ -409,7 +419,7 @@ function platformArgsProblem(platforms: string[]): CallToolResult | null {
   if (platforms.length === 0) {
     return errorResult(
       "Choose at least one platform.",
-      'Pass one or more of "x", "threads", "tiktok" in the platforms array.',
+      'Pass one or more platform ids in the platforms array.',
       { validPlatforms: PLATFORM_IDS },
     );
   }
@@ -417,7 +427,7 @@ function platformArgsProblem(platforms: string[]): CallToolResult | null {
   if (unknown.length > 0) {
     return errorResult(
       `Unknown platform(s): ${unknown.join(", ")}.`,
-      'Valid platforms are "x", "threads" and "tiktok".',
+      `Valid platforms are: ${PLATFORM_IDS.join(", ")}.`,
       { unknown, validPlatforms: PLATFORM_IDS },
     );
   }
@@ -529,7 +539,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: "Connect a platform account",
       description:
-        "Start connecting one social account. Returns a sign-in link to open in a browser and approve on the platform. After approval, call relay_accounts to confirm.",
+        "Connect a platform account. OAuth platforms return a sign-in link; Telegram connects directly with bot_token and channel; Brevo connects with api_key. After approval, call relay_accounts to confirm.",
       inputSchema: connectInputSchema.shape,
       annotations: { destructiveHint: false, openWorldHint: true },
     },
@@ -537,6 +547,29 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       safely(async () => {
         const gate = await context.beforeConnect?.(args.platform, { accountId: args.account_id, label: args.label });
         const accountId = args.account_id ?? gate?.accountId;
+        if (args.platform === "telegram") {
+          if (!args.bot_token || !args.channel) {
+            return errorResult(
+              "Telegram connect needs bot_token and channel.",
+              "Create a bot with BotFather, add it to the channel as an administrator with Post messages, then pass the token and @username or -100… channel id.",
+            );
+          }
+          const account = await relay.connectWithToken("telegram", args.bot_token, args.channel, {
+            ...(accountId ? { accountId } : {}),
+            ...(args.label ? { label: args.label } : {}),
+          });
+          return textResult(
+            `Connected Telegram channel ${account.displayName ?? account.handle} in ${account.mode} mode. You can publish with relay_post now.`,
+            {
+              mode: "connected",
+              platform: account.platform,
+              account,
+              mock: relay.isMockForced,
+              consoleUrl: relay.consoleUrl,
+              dataDir: relay.dataDir,
+            },
+          );
+        }
         if (args.platform === "brevo" && args.api_key) {
           const account = await relay.connectWithApiKey("brevo", args.api_key, {
             ...(accountId ? { accountId } : {}),

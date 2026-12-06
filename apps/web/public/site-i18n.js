@@ -6,8 +6,8 @@
     en: {
       "title.landing": "Relay Cloud · Schedule once. Post everywhere.",
       "title.pricing": "Pricing · Relay Cloud",
-      "description.landing": "Schedule and publish to Instagram, Threads, TikTok, YouTube, X and LinkedIn from your browser. Pay only for posts that go out.",
-      "description.pricing": "Pay for posts that go out. Nothing for posts that fail. Simple prepaid rates for Instagram, Threads, TikTok, YouTube, X and LinkedIn.",
+      "description.landing": "Schedule and publish to Instagram, Threads, TikTok, YouTube, X, LinkedIn and Telegram from your browser. Pay only for posts that go out.",
+      "description.pricing": "Pay for posts that go out. Nothing for posts that fail. Simple prepaid rates for Instagram, Threads, TikTok, YouTube, X, LinkedIn and Telegram.",
 
       "nav.pricing": "Pricing",
       "nav.docs": "Developer docs",
@@ -18,14 +18,14 @@
 
       "hero.eyebrow": "Relay Cloud for sellers",
       "hero.title": "Schedule once. Post everywhere.",
-      "hero.sub": "Write a post in your browser and send it to Instagram, Threads, TikTok, YouTube, X and LinkedIn. Pay only when a post goes out.",
+      "hero.sub": "Write a post in your browser and send it to Instagram, Threads, TikTok, YouTube, X, LinkedIn and Telegram. Pay only when a post goes out.",
       "hero.cta": "Register",
       "hero.pricing": "See pricing",
       "hero.note": "Facebook Pages is built and waiting on Meta review. It turns on when the app and Page permissions are approved.",
 
       "proof.browserValue": "Browser first",
       "proof.browserLabel": "no agent needed",
-      "proof.platformsValue": "6 platforms",
+      "proof.platformsValue": "7 platforms",
       "proof.platformsLabel": "one composer",
       "proof.failedValue": "Free",
       "proof.failedLabel": "failed posts",
@@ -53,7 +53,7 @@
       "steps.step3Text": "Publish now or pick a time. Cancel anything still waiting, and retry only the platforms that failed.",
 
       "platforms.eyebrow": "Platforms",
-      "platforms.title": "One draft. Six places to put it.",
+      "platforms.title": "One draft. Seven places to put it.",
       "platforms.note": "Facebook Pages joins the list after Meta review. The code is ready; the approval is not.",
 
       "short.eyebrow": "Pricing in short",
@@ -154,7 +154,7 @@
     ms: {
       "title.landing": "Relay Cloud · Jadual sekali. Terbit di merata tempat.",
       "title.pricing": "Harga · Relay Cloud",
-      "description.landing": "Jadual dan terbitkan ke Instagram, Threads, TikTok, YouTube, X dan LinkedIn dari pelayar anda. Bayar hanya untuk kiriman yang keluar.",
+      "description.landing": "Jadual dan terbitkan ke Instagram, Threads, TikTok, YouTube, X, LinkedIn dan Telegram dari pelayar anda. Bayar hanya untuk kiriman yang keluar.",
       "description.pricing": "Bayar untuk kiriman yang keluar. Tiada bayaran untuk kiriman yang gagal. Kadar prabayar yang mudah untuk penjual biasa.",
 
       "nav.pricing": "Harga",
@@ -166,14 +166,14 @@
 
       "hero.eyebrow": "Relay Cloud untuk penjual",
       "hero.title": "Jadual sekali. Terbit di merata tempat.",
-      "hero.sub": "Tulis kiriman dalam pelayar dan hantar ke Instagram, Threads, TikTok, YouTube, X dan LinkedIn. Bayar hanya apabila kiriman berjaya diterbitkan.",
+      "hero.sub": "Tulis kiriman dalam pelayar dan hantar ke Instagram, Threads, TikTok, YouTube, X, LinkedIn dan Telegram. Bayar hanya apabila kiriman berjaya diterbitkan.",
       "hero.cta": "Sertai senarai menunggu",
       "hero.pricing": "Lihat harga",
       "hero.note": "Facebook Pages sudah siap tetapi masih menunggu semakan Meta. Ia akan dihidupkan selepas aplikasi dan kebenaran Page diluluskan.",
 
       "proof.browserValue": "Pelayar dahulu",
       "proof.browserLabel": "tanpa ejen",
-      "proof.platformsValue": "6 platform",
+      "proof.platformsValue": "7 platform",
       "proof.platformsLabel": "satu komposer",
       "proof.failedValue": "Percuma",
       "proof.failedLabel": "kiriman gagal",
@@ -201,7 +201,7 @@
       "steps.step3Text": "Terbit sekarang atau pilih masa. Batalkan kiriman yang masih menunggu, dan cuba semula hanya platform yang gagal.",
 
       "platforms.eyebrow": "Platform",
-      "platforms.title": "Satu draf. Enam tempat untuk terbit.",
+      "platforms.title": "Satu draf. Tujuh tempat untuk terbit.",
       "platforms.note": "Facebook Pages akan menyertai senarai selepas semakan Meta. Kod sudah sedia; kelulusan belum.",
 
       "short.eyebrow": "Harga ringkas",

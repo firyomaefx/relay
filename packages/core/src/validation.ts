@@ -75,6 +75,7 @@ function emptyPerPlatform(): Record<PlatformId, PlatformIssues> {
     youtube: { ok: true, issues: [] },
     instagram: { ok: true, issues: [] },
     linkedin: { ok: true, issues: [] },
+    telegram: { ok: true, issues: [] },
     facebook: { ok: true, issues: [] },
     brevo: { ok: true, issues: [] },
   };
@@ -258,12 +259,14 @@ export async function validateDraft(
     for (let index = 0; index < post.parts.length; index += 1) {
       const part = post.parts[index]!;
       const length = textLength(part.text);
-      if (length > limits.maxTextLength) {
+      const isCaption = part.media.length > 0 && typeof limits.captionMaxLength === "number";
+      const textLimit = isCaption ? limits.captionMaxLength! : limits.maxTextLength;
+      if (length > textLimit) {
         addIssue({
           platform,
           part: index,
-          code: "text_too_long",
-          message: `Part ${index + 1} is ${length} characters; ${limits.displayName} allows ${limits.maxTextLength}`,
+          code: isCaption ? "caption_too_long" : "text_too_long",
+          message: `Part ${index + 1} is ${length} characters; ${limits.displayName} allows ${textLimit} ${isCaption ? "caption" : "text"} characters`,
         });
       }
       const brevoOpts = platform === "brevo" ? platformOptions : undefined;

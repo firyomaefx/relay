@@ -24,6 +24,7 @@ export const PLATFORM_LABELS: Record<PlatformId, string> = {
   youtube: "YouTube",
   instagram: "Instagram",
   linkedin: "LinkedIn",
+  telegram: "Telegram",
   facebook: "Facebook Page",
   brevo: "Brevo Email",
 };
@@ -40,6 +41,7 @@ export const CREDENTIAL_ENV_HINTS: Record<PlatformId, string> = {
   youtube: "YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET",
   instagram: "INSTAGRAM_CLIENT_ID and INSTAGRAM_CLIENT_SECRET",
   linkedin: "LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET",
+  telegram: "a Telegram bot token and channel passed to relay_connect (no app credentials)",
   facebook: "FACEBOOK_CLIENT_ID and FACEBOOK_CLIENT_SECRET (or the Instagram app credentials), plus RELAY_ENABLE_FACEBOOK=1",
   brevo: "BREVO_API_KEY or RELAY_BREVO_API_KEY (connect with relay_connect api_key)",
 };
@@ -73,7 +75,12 @@ export function formatStatus(status: PlatformStatus): string {
   const account = status.account
     ? `connected as ${formatAccount(status.account)} (${status.account.mode} account)`
     : "not connected";
-  const credentials = status.configured ? "credentials configured" : "no credentials configured";
+  const credentials =
+    status.platform === "telegram"
+      ? "bot token connect"
+      : status.configured
+        ? "credentials configured"
+        : "no credentials configured";
   const mode = status.live ? "live publishing" : "simulated publishing";
   return `${status.displayName}: ${account}; ${credentials}; ${mode}`;
 }
@@ -93,6 +100,12 @@ export function nextStep(status: PlatformStatus, consoleUrl: string): string {
     return (
       `Connected in simulated mode only (no ${CREDENTIAL_ENV_HINTS[status.platform]} configured). ` +
       `Set those credentials and restart to publish for real.`
+    );
+  }
+  if (status.platform === "telegram") {
+    return (
+      `Call relay_connect with platform "telegram", bot_token, and channel (@username or -100… id). ` +
+      `Add the bot as a channel administrator with Post messages first.`
     );
   }
   if (status.live) {

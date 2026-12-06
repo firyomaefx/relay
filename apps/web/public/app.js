@@ -5,7 +5,7 @@
   /* ------------------------------------------------------------------ *
    * Constants
    * ------------------------------------------------------------------ */
-  const PLATFORMS = ["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "facebook"];
+  const PLATFORMS = ["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "telegram", "facebook"];
   const SCREENS = ["home", "connect-ai", "compose", "email", "queue", "history", "accounts", "billing", "settings"];
   const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
   const MAX_MEDIA_PER_PART = 35;
@@ -99,6 +99,19 @@
       scopes: "openid · profile · w_member_social",
       videoExt: ["mp4", "mov"],
     },
+    telegram: {
+      name: "Telegram",
+      glyph: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 3-7.2 18-3.2-7.1L3 10.7 21 3Z"/><path d="m10.6 13.9 4.7-4.7"/></svg>`,
+      tagline: "Post to a Telegram channel.",
+      connectLabel: "Connect Telegram channel",
+      emptyNote: "No Telegram channel connected. Paste a BotFather bot token and make the bot a channel admin.",
+      docs: "core.telegram.org/bots",
+      portal: "https://t.me/BotFather",
+      portalLabel: "Open BotFather",
+      scopes: "channel admin · post messages",
+      tokenConnect: true,
+      videoExt: ["mp4", "mov", "webm"],
+    },
     facebook: {
       name: "Facebook Page",
       glyph: "f",
@@ -134,6 +147,7 @@
     youtube: { maxTextLength: 5000, maxParts: 1, maxMediaPerPost: 1 },
     instagram: { maxTextLength: 2200, maxParts: 1, maxMediaPerPost: 1 },
     linkedin: { maxTextLength: 3000, maxParts: 1, maxMediaPerPost: 1 },
+    telegram: { maxTextLength: 4096, maxParts: 1, maxMediaPerPost: 1, captionMaxLength: 1024 },
     facebook: { maxTextLength: 63206, maxParts: 1, maxMediaPerPost: 10 },
   };
 
@@ -2877,9 +2891,11 @@
           ${meta.mobileNote ? `<p class="account-mobile-note">${escapeHtml(meta.mobileNote)}</p>` : ""}
         </div>`;
 
-    const credentialFoot = credential?.configured
-      ? `<span>App credentials · ${credential.source === "env" ? "environment" : "saved locally"}</span><span class="status-badge" data-tone="live">Configured</span>`
-      : `<span>No app credentials</span><button class="link-btn" type="button" data-goto="settings">Add credentials</button>`;
+    const credentialFoot = meta.tokenConnect
+      ? `<span>Bot token · encrypted with the account</span><span class="status-badge" data-tone="${account ? "live" : "neutral"}">${account ? "Connected" : "Needs token"}</span>`
+      : credential?.configured
+        ? `<span>App credentials · ${credential.source === "env" ? "environment" : "saved locally"}</span><span class="status-badge" data-tone="live">Configured</span>`
+        : `<span>No app credentials</span><button class="link-btn" type="button" data-goto="settings">Add credentials</button>`;
 
     return `<div class="bezel account-card reveal" data-platform="${platform}" style="--i:${index}">
       <section class="panel" aria-label="${escapeAttr(meta.name)} account">
@@ -2916,8 +2932,8 @@
       },
       {
         num: "02",
-        title: "Live OAuth",
-        text: "Add client credentials in Settings, set RELAY_CONSOLE_URL to the console's public URL, then restart without RELAY_MOCK.",
+        title: "Live OAuth or bot token",
+        text: "Add OAuth client credentials in Settings, then restart without RELAY_MOCK. Telegram connects directly in Accounts with a BotFather token and channel.",
       },
       {
         num: "03",
@@ -2928,7 +2944,85 @@
     observeReveals(els.accountsGrid);
   }
 
+  let telegramAccountId = null;
+
+  function openTelegramConnect(options = {}) {
+    telegramAccountId = options.accountId ?? null;
+    els.telegramForm.reset();
+    els.telegramError.hidden = true;
+    els.telegramError.textContent = "";
+    const existing = telegramAccountId
+      ? state.accounts.find((entry) => entry.id === telegramAccountId)
+      : null;
+    if (existing?.externalId) els.telegramChannel.value = existing.externalId;
+    els.telegramModal.hidden = false;
+    document.body.classList.add("is-locked");
+    window.requestAnimationFrame(() => {
+      els.telegramModal.classList.add("is-open");
+      els.telegramToken.focus();
+    });
+  }
+
+  function closeTelegramConnect() {
+    if (!els.telegramModal || els.telegramModal.hidden) return;
+    els.telegramModal.classList.remove("is-open");
+    document.body.classList.remove("is-locked");
+    window.setTimeout(() => {
+      els.telegramModal.hidden = true;
+      els.telegramToken.value = "";
+      if (telegramAccountId) {
+        const button = document.querySelector(`[data-connect="telegram"][data-account-id="${telegramAccountId}"]`);
+        if (button instanceof HTMLButtonElement) button.focus();
+      }
+    }, 260);
+  }
+
+  async function submitTelegramConnect(event) {
+    event.preventDefault();
+    const token = els.telegramToken.value.trim();
+    const channel = els.telegramChannel.value.trim();
+    const label = els.telegramLabel.value.trim();
+    if (!token || !channel) {
+      els.telegramError.textContent = "Paste the bot token and enter the channel.";
+      els.telegramError.hidden = false;
+      return;
+    }
+    els.telegramError.hidden = true;
+    els.telegramConnect.disabled = true;
+    const idle = els.telegramConnect.textContent;
+    els.telegramConnect.textContent = "Checking channel…";
+    try {
+      const result = await api("/api/connect/telegram", {
+        method: "POST",
+        body: {
+          token,
+          channel,
+          ...(label ? { label } : {}),
+          ...(telegramAccountId ? { accountId: telegramAccountId } : {}),
+        },
+      });
+      const account = result.account;
+      toast({
+        tone: "success",
+        title: "Telegram channel connected",
+        text: account?.displayName ? `${account.displayName} is ready to schedule.` : "The channel is ready to schedule.",
+      });
+      closeTelegramConnect();
+      await refreshAll();
+    } catch (error) {
+      els.telegramError.textContent = error.message || "Telegram could not connect the channel.";
+      els.telegramError.hidden = false;
+    } finally {
+      els.telegramConnect.disabled = false;
+      els.telegramConnect.textContent = idle;
+    }
+  }
+
   async function connectPlatform(platform, options = {}) {
+    if (platform === "telegram") {
+      openTelegramConnect(options);
+      return;
+    }
     const credential = state.credentials.find((entry) => entry.platform === platform);
     if (platform === "linkedin" && !credential?.configured) {
       toast({ tone: "info", title: "LinkedIn app setup needed", text: "Add LinkedIn client ID and secret in Settings before signing in." });
@@ -3146,11 +3240,14 @@
     els.settingsLogoutBtn.hidden = !protectedMode;
 
     if (!skipForms) {
-      els.credentialForms.innerHTML = availablePlatforms().map((platform) => credentialFormHtml(platform)).join("");
+      els.credentialForms.innerHTML = availablePlatforms()
+        .filter((platform) => !PLATFORM_META[platform]?.tokenConnect)
+        .map((platform) => credentialFormHtml(platform))
+        .join("");
     }
 
-    const configuredCount = (settings.platforms ?? []).filter((entry) => entry.configured).length;
-    const liveCount = (settings.platforms ?? []).filter((entry) => entry.live).length;
+    const configuredCount = (settings.platforms ?? []).filter((entry) => entry.configured && !PLATFORM_META[entry.platform]?.tokenConnect).length;
+    const liveCount = (settings.platforms ?? []).filter((entry) => entry.live && !PLATFORM_META[entry.platform]?.tokenConnect).length;
     els.goLiveSteps.innerHTML = [
       {
         title: "Register provider apps",
@@ -4257,6 +4354,16 @@
       modalBody: $("#modalBody"),
       modalCancel: $("#modalCancel"),
       modalConfirm: $("#modalConfirm"),
+      telegramModal: $("#telegramModal"),
+      telegramForm: $("#telegramForm"),
+      telegramToken: $("#telegramToken"),
+      telegramChannel: $("#telegramChannel"),
+      telegramLabel: $("#telegramLabel"),
+      telegramError: $("#telegramError"),
+      telegramCancel: $("#telegramCancel"),
+      telegramConnect: $("#telegramConnect"),
+      telegramEyebrow: $("#telegramEyebrow"),
+      telegramTitle: $("#telegramTitle"),
       screens: $$(".screen"),
       navItems: $$(".nav-item"),
       navEmailBadge: $("#navEmailBadge"),
@@ -4918,8 +5025,18 @@
     els.modalCancel.addEventListener("click", () => closeModal(false));
     els.modalConfirm.addEventListener("click", () => closeModal(true));
     els.modalRoot.querySelector("[data-close-modal]")?.addEventListener("click", () => closeModal(false));
+    els.telegramForm.addEventListener("submit", (event) => void submitTelegramConnect(event));
+    els.telegramCancel.addEventListener("click", closeTelegramConnect);
+    els.telegramModal.querySelector("[data-close-telegram]")?.addEventListener("click", closeTelegramConnect);
 
     document.addEventListener("keydown", (event) => {
+      if (!modalResolver && els.telegramModal && !els.telegramModal.hidden) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeTelegramConnect();
+        }
+        return;
+      }
       if (!modalResolver) return;
       if (event.key === "Escape") {
         event.preventDefault();

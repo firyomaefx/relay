@@ -50,6 +50,7 @@ const PLATFORM_TEXT_LIMITS: Record<string, number> = {
   youtube: 5000,
   instagram: 2200,
   linkedin: 3000,
+  telegram: 4096,
   facebook: 63206,
 };
 const PLATFORM_MAX_PARTS: Record<string, number> = {
@@ -59,6 +60,7 @@ const PLATFORM_MAX_PARTS: Record<string, number> = {
   youtube: 1,
   instagram: 1,
   linkedin: 1,
+  telegram: 1,
   facebook: 1,
 };
 

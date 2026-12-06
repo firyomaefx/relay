@@ -75,7 +75,7 @@ export function registerCloudAccountsTool(
         "Show or claim the single per-platform account slot. Every workspace includes one account per platform; multi-account is coming soon and is not sold yet. Actions: status, claim.",
       inputSchema: z.object({
         action: z.enum(["status", "claim"]),
-        platform: z.enum(["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "facebook"]).optional(),
+        platform: z.enum(["x", "threads", "tiktok", "youtube", "instagram", "linkedin", "telegram", "facebook"]).optional(),
         label: z.string().min(1).max(60).optional(),
       }),
       annotations: { destructiveHint: false, openWorldHint: false },

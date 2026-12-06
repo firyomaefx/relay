@@ -1,4 +1,4 @@
-# Connect your real X, Threads and TikTok accounts
+# Connect your real X, Threads, TikTok or Telegram accounts
 
 Relay can post for real, but each network only gives tokens to an **app registered in your name**.
 That is the one-time setup below (about 10–15 minutes per platform). After the keys are saved in
@@ -77,6 +77,31 @@ TikTok's PKCE challenge must be hex-encoded SHA-256 — Relay already handles th
 posting needs TikTok's content-posting audit — that is a review process only TikTok can grant, and
 it is why Metricool can post publicly while a fresh personal app cannot.
 
+## Telegram channel (~2 minutes, no app review)
+
+Telegram does not use OAuth or a developer app. You create a bot with **BotFather**, add that bot
+to your channel as an administrator with **Post messages**, then paste the bot token and the channel
+into Relay.
+
+1. In Telegram, open **@BotFather** → `/newbot` → choose a name and username. Copy the token
+   (it looks like `123456:ABC…`).
+2. Open your channel → **Administrators** → **Add administrator** → choose the bot → enable
+   **Post messages**. The bot cannot post until it is an administrator.
+3. In Relay **Accounts → Telegram → Connect Telegram channel**, paste the bot token and the channel:
+   - public channel: `@yourchannel`
+   - private channel: the numeric `-100…` chat id. Forward a channel post to **@RawDataBot** if you
+     need to read the id.
+4. Click **Connect channel**. Relay checks the token, the channel and the bot's admin permission,
+   then saves the token encrypted with the account.
+
+The bot token identifies the bot, not the channel. Relay cannot derive the channel from the token,
+so both fields are required. Invite links (`t.me/+…`) are not supported by the Bot API; add the bot
+first and use the `@username` or numeric id.
+
+Telegram supports one text message or one photo/video per post. Text is limited to 4096 characters;
+a caption is limited to 1024. There is no free post-view analytics, comment reading or native
+scheduling — Relay's queue handles the schedule.
+
 ## If a provider rejects the localhost redirect
 
 X accepts `http://127.0.0.1` callbacks. Some Meta/TikTok app types insist on **HTTPS**. If you see a
@@ -96,7 +121,8 @@ and does not need this.
 ## Checking it worked
 
 - **Accounts** shows the real handle with a **Live** badge.
-- **Settings → Developer apps** shows the platform as configured (`saved` or `from env`).
+- **Settings → Developer apps** shows OAuth platforms as configured (`saved` or `from env`). Telegram
+  has no app credentials; its bot token lives encrypted with the account.
 - Publish a short text post to one platform first, then try media/threads.
 - Errors from the provider are shown per platform in the composer result and in **History**.
 
@@ -110,6 +136,9 @@ and does not need this.
 | `invalid_client` / unauthorized | Wrong client id/secret, or the app is not enabled for the OAuth product you use. |
 | Sign-in opens but returns with an error | Check the console is running on the port in the redirect URI, and that no other process owns port 4317. |
 | Account stays **Simulated** | Credentials were not saved/loaded. Re-open Settings; the card should say `saved`. Then disconnect and sign in again. |
+| Telegram: `The bot is not an administrator` | Add the bot in the channel's **Administrators** list and enable **Post messages**. |
+| Telegram: `Channel … was not found` | Check the `@username` or numeric `-100…` id, and add the bot to the channel before connecting. Invite links are not supported. |
+| Telegram: `That chat is not a channel` | Relay publishes to channels only; groups and private chats are not supported. |
 | Threads reply returns `threads_scope_missing` (403) | The stored account lacks `threads_manage_replies`. Disconnect and reconnect Threads so Meta grants the reply-management scope. |
 | Threads media fails preflight | Set `RELAY_PUBLIC_MEDIA_BASE_URL` (public tunnel) and reconnect; Threads fetches media by URL. |
 | TikTok posts stay private | App not audited: use `SELF_ONLY` or apply for TikTok's audit. |

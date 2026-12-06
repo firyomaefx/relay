@@ -35,6 +35,20 @@ test("pricing counts billable parts and platforms, not just the draft", () => {
   assert.equal(thread.total, 120);
 });
 
+test("Telegram is priced as one text or media part", () => {
+  const text = prices.quote({ platforms: ["telegram"], text: "hello" }, ["telegram"]);
+  assert.equal(text.quotes[0].parts, 1);
+  assert.equal(text.quotes[0].amount, 20);
+  assert.equal(text.total, 20);
+
+  const video = prices.quote(
+    { platforms: ["telegram"], media: [{ kind: "video", path: "clip.mp4" }] },
+    ["telegram"],
+  );
+  assert.equal(video.quotes[0].parts, 1);
+  assert.equal(video.quotes[0].amount, 40);
+});
+
 test("multi-platform pricing sums each platform's own part prices", () => {
   const quote = prices.quote(
     {

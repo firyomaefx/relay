@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Self-hosted publishing for X, Threads and TikTok. MCP server + local console.",
+  "description": "Self-hosted publishing for X, Threads, TikTok, YouTube, Instagram, LinkedIn and Telegram. MCP server + local console.",
   "workspaces": [
     "packages/*",
     "apps/*"

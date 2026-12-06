@@ -8,8 +8,8 @@
   <meta name="description" content="Relay publishing console." />
   <title>Relay</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css?v=20261204analytics3" />
-  <script src="/app.js?v=20261204analytics3" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261206telegram1" />
+  <script src="/app.js?v=20261206telegram1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -1138,6 +1138,37 @@
           <button class="ghost-btn" id="modalCancel" type="button">Cancel</button>
           <button class="danger-btn" id="modalConfirm" type="button">Confirm</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-root" id="telegramModal" hidden>
+    <div class="modal-scrim" data-close-telegram></div>
+    <div class="bezel modal-card" role="dialog" aria-modal="true" aria-labelledby="telegramTitle" aria-describedby="telegramIntro">
+      <div class="modal-core">
+        <p class="panel-eyebrow" id="telegramEyebrow">Telegram</p>
+        <h2 class="modal-title" id="telegramTitle">Connect a channel</h2>
+        <p class="modal-body" id="telegramIntro">Create a bot with <a href="https://t.me/BotFather" target="_blank" rel="noreferrer noopener">BotFather</a>, add it to your channel as an administrator with <strong>Post messages</strong>, then paste the bot token and channel below.</p>
+        <form class="telegram-form" id="telegramForm" autocomplete="off">
+          <label class="field" for="telegramToken">
+            <span class="field-label">Bot token</span>
+            <input class="input mono-input" id="telegramToken" name="token" type="password" autocomplete="new-password" spellcheck="false" placeholder="123456:ABC…" required />
+          </label>
+          <label class="field" for="telegramChannel">
+            <span class="field-label">Channel</span>
+            <input class="input mono-input" id="telegramChannel" name="channel" type="text" autocomplete="off" spellcheck="false" placeholder="@mychannel or -100…" required />
+          </label>
+          <label class="field" for="telegramLabel">
+            <span class="field-label">Label <span class="muted">(optional)</span></span>
+            <input class="input" id="telegramLabel" name="label" type="text" autocomplete="off" maxlength="60" placeholder="e.g. Main channel" />
+          </label>
+          <p class="telegram-help">A bot token identifies the bot, not the channel. For a private channel, use its numeric <code>-100…</code> id. Invite links cannot be resolved by the Bot API.</p>
+          <p class="telegram-error" id="telegramError" role="alert" hidden></p>
+          <div class="modal-actions">
+            <button class="ghost-btn" id="telegramCancel" type="button">Cancel</button>
+            <button class="primary-btn modal-primary" id="telegramConnect" type="submit">Connect channel</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

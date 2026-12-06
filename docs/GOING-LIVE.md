@@ -1,11 +1,23 @@
 # Going live: developer apps and credentials
 
-Relay ships in **simulated mode**. To publish for real you need a developer app for each platform
-you want, plus the credentials below. Relay talks to the official APIs only — no scraping, no
-browser automation.
+Relay ships in **simulated mode**. To publish for real you need a developer app for each OAuth platform
+you want, plus the credentials below. **Telegram is the exception**: it has no developer app or OAuth;
+you connect it with a BotFather bot token and a channel. Relay talks to the official APIs only — no
+scraping, no browser automation.
 
 > Provider consoles and policies change. Treat the steps as a guide and verify scopes/redirect
 > URIs against the current docs for each platform.
+
+## Telegram
+
+1. Open **@BotFather** in Telegram, run `/newbot`, and copy the bot token.
+2. In the target channel, open **Administrators → Add administrator**, select the bot, and enable
+   **Post messages**.
+3. In Relay **Accounts → Telegram**, click **Connect Telegram channel**, paste the token and the
+   channel `@username` or numeric `-100…` id, then connect.
+
+There is no app review, redirect URI or environment variable. The token is stored encrypted with the
+Telegram account. One text, photo or video per post; text 4096 and caption 1024 characters.
 
 ## Redirect URIs
 
