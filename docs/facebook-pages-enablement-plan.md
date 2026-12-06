@@ -53,7 +53,7 @@ To avoid showing a broken Facebook button to users, the production flag is back 
 - Production stays at `RELAY_ENABLE_FACEBOOK=0` until review is approved.
 
 
-Meta does not allow a third-party app to publish to a personal Facebook timeline. The supported business path is a **Facebook Page** owned or managed by the customer. Relay already has a Page adapter; it is feature-flagged and off in production.
+Meta does not allow a third-party app to publish to a personal Facebook timeline. The supported business path is a **Facebook Page** owned or managed by the customer. Relay has a Page adapter; the Page-token beta and OAuth paths are enabled by `RELAY_ENABLE_FACEBOOK=1`.
 
 ## Current state
 
