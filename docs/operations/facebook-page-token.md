@@ -14,13 +14,24 @@ Pages.
 ## Get the Page ID and Page token
 
 1. Open [Graph API Explorer](https://developers.facebook.com/tools/explorer/).
-2. Select the Relay Meta app.
+2. Select the Relay Meta app. In this workspace it is **Relay Threads**.
 3. Add permissions: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`.
-4. Click **Generate Access Token** and approve the Page.
-5. Call `GET /me/accounts` with `fields=id,name,access_token`.
-6. Copy the target Page’s `id` and `access_token`.
-7. For a long-lived token, exchange the short-lived User token for a long-lived User token first,
-   then call `/me/accounts` again and copy the resulting Page token.
+4. Click **Generate Access Token** and approve the Facebook dialog.
+5. In the Page-access step, choose **Opt in to current Pages only** and select the
+   **Duit Poket** Page. Do not grant access to every current and future Page.
+6. After approval, open the **User or Page** dropdown in the right-hand panel and choose
+   **Duit Poket**. The Access Token field now contains a **Page access token**, not the user token.
+7. Click **Copy Token**. Do not paste the token into chat, a document, or a shell command.
+
+The Page ID is the numeric id shown next to the Page in the Facebook Page-selection dialog
+(for Duit Poket in this workspace: `1396453303540924`). You can also retrieve it with
+`GET /me/accounts?fields=id,name,access_token`; the `id` and `access_token` on the Duit Poket
+record are the values to use.
+
+For a long-lived token, use the [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/)
+to extend the user token before selecting the Page token. A Page token can still be revoked by
+removing the Page admin role, changing the Facebook password, or removing the app from Business
+Integrations.
 
 Do not paste a personal User token. Relay rejects a token whose `/me` identity is not the Page ID.
 
@@ -28,10 +39,20 @@ Do not paste a personal User token. Relay rejects a token whose `/me` identity i
 
 1. Open **Accounts** in the Relay console.
 2. On **Facebook Page**, choose **Connect Facebook Page**.
-3. Enter the Page ID and Page access token.
-4. Relay verifies the token against Graph API `GET /me?fields=id,name,picture{url}` and stores it
-   encrypted with the account.
-5. Publish a text or media test post.
+3. Enter the Page ID (`1396453303540924` for Duit Poket).
+4. Click the **Page access token** field and paste with `Ctrl+V`; do not type or reveal the token.
+5. Optionally set the label to `Duit Poket`.
+6. Click **Connect Page**.
+
+Relay verifies the token against Graph API `GET /me?fields=id,name,picture{url}` and stores it
+encrypted with the account. The card should change to **Live / Connected** with the Duit Poket
+name and the three Page scopes.
+
+**Verified for Duit Poket on 2026-12-06** with the Relay Threads Meta app. The Page token was not
+recorded in this document.
+
+After connecting, overwrite the system clipboard with harmless text; do not leave the Page token
+on the clipboard.
 
 ## Common errors
 
