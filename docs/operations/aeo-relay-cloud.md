@@ -51,7 +51,7 @@ Invoke-WebRequest https://relay.duitpoket.fun/sitemap.xml
 Invoke-WebRequest https://relay.duitpoket.fun/robots.txt
 ```
 
-## Submit for indexing
+## IndexNow\n\nBing/Yandex and other IndexNow participants can be notified without a paid service. The site hosts the IndexNow key at /a31b07ee14bc4272a68a68c9205e2108.txt.\n\n## Submit for indexing
 
 1. Add `https://relay.duitpoket.fun/sitemap.xml` to Google Search Console and Bing Webmaster Tools.
 2. Request indexing for `/`, `/pricing`, `/about`, `/docs` and `/contact`.
