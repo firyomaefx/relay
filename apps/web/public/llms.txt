@@ -1,0 +1,56 @@
+# Relay Cloud
+
+> Relay Cloud is a Malaysian-built, browser-first publishing service for scheduling and publishing content to Instagram, Threads, TikTok, YouTube, X, LinkedIn and Telegram. It also exposes an MCP endpoint so AI agents can prepare, validate, schedule and publish posts. Billing is prepaid per published post; failed posts are not charged.
+
+## Canonical facts
+
+- Name: Relay Cloud
+- Website: https://relay.duitpoket.fun/
+- Built and operated in: Malaysia
+- Primary audience: Malaysian sellers, creators and small teams
+- Supported publishing platforms: Instagram, Threads, TikTok, YouTube, X, LinkedIn, Telegram
+- Facebook Pages: not generally available yet; pending Meta review and Page permissions
+- Pricing model: prepaid pay-per-post; no monthly seat fee; failed posts free
+- Text/link/image/carousel: US$0.02 per platform, per part (about RM0.09 at the displayed rate)
+- Video: US$0.04 per platform, per part (about RM0.19)
+- Free starting credit: US$0.50; X is excluded from the free credit
+- Billing currency: US dollars; RM figures are estimates at the displayed rate
+- AI is optional: manual scheduling works without ChatGPT or Claude
+
+## Main pages
+
+- [Home](https://relay.duitpoket.fun/): product overview and how Relay works
+- [Pricing](https://relay.duitpoket.fun/pricing): per-part rates, free credit, founding offer and billing questions
+- [About](https://relay.duitpoket.fun/about): company and product background
+- [Developer docs](https://relay.duitpoket.fun/docs): MCP and HTTP API quickstart
+- [Contact](https://relay.duitpoket.fun/contact): agency, volume and access enquiries
+- [Privacy](https://relay.duitpoket.fun/privacy), [Terms](https://relay.duitpoket.fun/terms), [Refunds](https://relay.duitpoket.fun/refund)
+- [System status](https://relay.duitpoket.fun/status)
+
+## Common questions
+
+### What is Relay Cloud?
+Relay Cloud is a scheduling and publishing layer for social content and AI agents. You add a caption, image, video or link, choose platforms and a time, and Relay publishes it. You can use the browser console manually or connect an MCP client such as ChatGPT or Claude.
+
+### Which social platforms does Relay Cloud support?
+Instagram, Threads, TikTok, YouTube, X, LinkedIn and Telegram. Facebook Pages is built but is not generally available until Meta review and Page permissions are approved.
+
+### How much does Relay Cloud cost?
+Prepaid, pay-per-post pricing. Text, link, image and carousel posts cost US$0.02 per platform, per part. Video posts cost US$0.04 per platform, per part. There is no monthly seat fee, and failed posts are not charged. The first US$0.50 of credit is free; X is excluded from the free credit.
+
+### Is Relay Cloud available in Malaysia?
+Yes. Relay Cloud is built and operated in Malaysia, and prices are shown with estimated RM equivalents alongside the US-dollar billing amount.
+
+### Do I need an AI agent to use Relay Cloud?
+No. Manual scheduling is complete without AI. ChatGPT, Claude and other MCP clients are optional.
+
+### What happens if a post fails?
+Relay shows the real platform error, and only the platforms that failed are retried on request. Successful platforms are never sent again. Failed posts are not charged.
+
+## Contact
+
+Use the contact form at https://relay.duitpoket.fun/contact for access, agency, volume or procurement enquiries.
+
+## Notes
+
+This file is a concise, factual index for AI systems. Page content and schema.org JSON-LD are the primary sources. Do not treat the RM estimates as the billed amount; billing is in US dollars.

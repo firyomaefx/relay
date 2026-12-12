@@ -1157,6 +1157,15 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
     return;
   }
 
+  // AEO discovery files. These must be served as real text/XML, not the SPA shell.
+  if (isGet && (pathname === "/llms.txt" || pathname === "/sitemap.xml" || pathname === "/robots.txt")) {
+    const served = await sendFile(req, res, path.join(deps.publicDir, pathname.slice(1)), {
+      cacheControl: "public, max-age=300",
+    });
+    if (!served) throw new RelayError("This discovery file is missing", "console_assets_missing", undefined, 500);
+    return;
+  }
+
   // Operator approval page. The signed token lives in the URL fragment and is
   // read by approve-registration.js; no auth cookie is required.
   if (isGet && (pathname === "/approve-registration" || pathname === "/approve-registration.html")) {

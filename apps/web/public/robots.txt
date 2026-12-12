@@ -1,3 +1,4 @@
+# Public site crawling. Private console/admin paths remain disallowed.
 User-agent: *
 Allow: /
 Disallow: /admin
@@ -9,3 +10,55 @@ Disallow: /login
 Disallow: /register
 Disallow: /forgot-password
 Disallow: /reset-password
+Disallow: /geo
+
+# Explicitly allow AI search and crawl agents to read the public site.
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /cloud-admin
+Disallow: /api
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /cloud-admin
+Disallow: /api
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /cloud-admin
+Disallow: /api
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /cloud-admin
+Disallow: /api
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /cloud-admin
+Disallow: /api
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /cloud-admin
+Disallow: /api
+
+User-agent: anthropic-ai
+Allow: /
+Disallow: /admin
+Disallow: /cloud-admin
+Disallow: /api
+
+User-agent: CCBot
+Allow: /
+Disallow: /admin
+Disallow: /cloud-admin
+Disallow: /api
+
+Sitemap: https://relay.duitpoket.fun/sitemap.xml
