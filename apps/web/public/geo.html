@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Visibility Audit Malaysia · Relay</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #11110f; color: #f2efe8; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    .wrap { max-width: 1440px; margin: 0 auto; padding: 28px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; }
+    .brand { font-weight: 800; letter-spacing: -.04em; font-size: 22px; }
+    .muted { color: #9c9a92; font-size: 13px; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 20px; align-items: start; }
+    .panel { background: #1b1b17; border: 1px solid #32312b; border-radius: 18px; padding: 18px; }
+    .panel h2 { margin: 0 0 14px; font-size: 18px; }
+    label { display: block; font-size: 12px; color: #bbb8ae; margin: 10px 0 5px; }
+    input, select, textarea { width: 100%; box-sizing: border-box; background: #11110f; color: #f2efe8; border: 1px solid #3b3a33; border-radius: 9px; padding: 9px 10px; font: inherit; font-size: 13px; }
+    textarea { min-height: 64px; resize: vertical; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .checks { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+    .checks label { display: flex; align-items: center; gap: 5px; margin: 0; color: #ddd9cf; }
+    .checks input { width: auto; }
+    button { cursor: pointer; border: 0; border-radius: 999px; padding: 10px 15px; font: inherit; font-size: 13px; font-weight: 650; background: #f1eee7; color: #171713; }
+    button.secondary { background: #2b2a25; color: #f1eee7; border: 1px solid #46443b; }
+    button:disabled { opacity: .5; cursor: wait; }
+    .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    .client { padding: 12px; border: 1px solid #32312b; border-radius: 12px; margin-bottom: 8px; cursor: pointer; }
+    .client:hover, .client.active { border-color: #b9a56b; background: #22211c; }
+    .client strong { display: block; font-size: 14px; }
+    .client span { color: #9c9a92; font-size: 12px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+    .metric { background: #22211c; border-radius: 12px; padding: 12px; }
+    .metric b { display: block; font-size: 24px; margin-top: 4px; }
+    .metric span { color: #9c9a92; font-size: 11px; }
+    .pill { display: inline-block; border-radius: 999px; padding: 3px 8px; background: #2b2a25; color: #c9c5ba; font-size: 11px; margin: 2px 4px 2px 0; }
+    .fix { border-top: 1px solid #32312b; padding: 12px 0; }
+    .fix h3 { margin: 0 0 4px; font-size: 14px; }
+    .fix pre { white-space: pre-wrap; word-break: break-word; background: #11110f; border-radius: 10px; padding: 12px; font-size: 11px; line-height: 1.5; max-height: 320px; overflow: auto; }
+    .error { color: #ff9d8d; white-space: pre-wrap; }
+    .status { color: #b9a56b; font-size: 13px; }
+    .hidden { display: none !important; }
+    .full { grid-column: 1 / -1; }
+    .report { white-space: pre-wrap; background: #11110f; border-radius: 12px; padding: 16px; font-size: 12px; line-height: 1.6; max-height: 520px; overflow: auto; }
+    a { color: #d9c68a; }
+    @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .metrics { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="brand">Relay <span class="muted">/ AI Visibility Audit Malaysia</span></div>
+      <p class="muted">Audit how a Malaysian SME appears in ChatGPT, Perplexity, Gemini and Grok. Missing engines are marked unavailable; nothing is fabricated.</p>
+    </div>
+    <a href="/" class="muted">← Back to Relay</a>
+  </header>
+
+  <div class="grid">
+    <section class="panel">
+      <h2 id="formTitle">New business audit</h2>
+      <form id="clientForm">
+        <input id="clientId" type="hidden" />
+        <label for="businessName">Business name</label>
+        <input id="businessName" required maxlength="160" placeholder="e.g. Duit Poket" />
+        <label for="website">Website</label>
+        <input id="website" type="url" required placeholder="https://..." />
+        <div class="row">
+          <div><label for="facebookUrl">Facebook URL</label><input id="facebookUrl" type="url" required placeholder="https://facebook.com/..." /></div>
+          <div><label for="instagramUrl">Instagram URL</label><input id="instagramUrl" type="url" required placeholder="https://instagram.com/..." /></div>
+        </div>
+        <label for="googleMapsUrl">Google Maps URL</label>
+        <input id="googleMapsUrl" type="url" required placeholder="https://maps.google.com/..." />
+        <div class="row">
+          <div><label for="service">Service</label><input id="service" required placeholder="e.g. bengkel aircond" /></div>
+          <div><label for="area">Area / district</label><input id="area" required placeholder="e.g. Kulim" /></div>
+        </div>
+        <label for="state">State / Federal Territory</label>
+        <select id="state" required>
+          <option value="">Select…</option>
+          <option>Johor</option><option>Kedah</option><option>Kelantan</option><option>Melaka</option>
+          <option>Negeri Sembilan</option><option>Pahang</option><option>Perak</option><option>Perlis</option>
+          <option>Penang</option><option>Sabah</option><option>Sarawak</option><option>Selangor</option>
+          <option>Terengganu</option><option>Kuala Lumpur</option><option>Labuan</option><option>Putrajaya</option>
+        </select>
+        <label>Languages the business serves</label>
+        <div class="checks">
+          <label><input type="checkbox" name="languages" value="en" checked /> English</label>
+          <label><input type="checkbox" name="languages" value="ms" checked /> Bahasa Malaysia</label>
+          <label><input type="checkbox" name="languages" value="zh" /> Chinese</label>
+          <label><input type="checkbox" name="languages" value="ta" /> Tamil</label>
+        </div>
+        <label for="competitors">Competitors (one per line, optional)</label>
+        <textarea id="competitors" placeholder="Only names you know; the audit only reports competitors actually mentioned."></textarea>
+        <label><input id="halalCertified" type="checkbox" /> Halal certified (only tick if proof exists)</label>
+        <details style="margin-top:10px">
+          <summary class="muted">Optional facts for fix assets</summary>
+          <label for="addressLine">Street address</label><input id="addressLine" placeholder="Do not invent; leave blank if unknown" />
+          <div class="row"><div><label for="postcode">Postcode</label><input id="postcode" inputmode="numeric" maxlength="5" placeholder="00000" /></div><div><label for="phone">Phone</label><input id="phone" placeholder="+60..." /></div></div>
+          <label for="openingHours">Opening hours (one per line)</label><textarea id="openingHours" placeholder="Mo-Fr 09:00-18:00"></textarea>
+          <div class="row"><div><label for="priceRangeRM">Price range (RM)</label><input id="priceRangeRM" placeholder="e.g. RM80–RM300" /></div><div><label for="wazeUrl">Waze URL</label><input id="wazeUrl" type="url" placeholder="https://waze.com/..." /></div></div>
+          <label for="schemaType">Schema type override</label><input id="schemaType" placeholder="e.g. HVACBusiness" />
+          <div class="row"><div><label for="reportLanguage">Report language</label><select id="reportLanguage"><option value="en">English</option><option value="ms">Bahasa Malaysia</option></select></div><div><label for="reportEmail">Report email</label><input id="reportEmail" type="email" placeholder="client@example.com" /></div></div>
+          <label for="whatsappNumber">WhatsApp number</label><input id="whatsappNumber" placeholder="+60..." />
+        </details>
+        <div class="actions">
+          <button id="saveClient" type="submit">Save business</button>
+          <button id="resetClient" type="button" class="secondary">New</button>
+        </div>
+        <p id="formError" class="error hidden"></p>
+      </form>
+    </section>
+
+    <section class="panel" id="workspace">
+      <h2>Businesses</h2>
+      <div id="clientList"><p class="muted">Loading…</p></div>
+      <div id="auditArea" class="hidden">
+        <hr style="border-color:#32312b;margin:18px 0" />
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+          <div><h2 id="auditTitle" style="margin:0">Audit</h2><p id="auditSub" class="muted"></p></div>
+          <div class="actions" style="margin:0">
+            <button id="runAudit" type="button">Run audit</button>
+            <button id="scheduleAudit" type="button" class="secondary">Weekly retainer</button>
+          </div>
+        </div>
+        <p id="auditStatus" class="status"></p>
+        <div id="auditMetrics" class="metrics"></div>
+        <div id="auditBody"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<script src="/geo.js?v=20261212geo1" defer></script>
+</body>
+</html>

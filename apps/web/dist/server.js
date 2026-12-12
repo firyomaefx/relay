@@ -27,6 +27,8 @@ import { CustomerAuth, LoginThrottle, createInviteToken, hashCustomerPassword, h
 import { readConfig } from "./config.js";
 import { buildWaitlistCreatedPayload, loadWaitlistWebhookConfig, notifyWaitlistCreated } from "./waitlist-webhook.js";
 import { asRecord, contentTypeFor, readJsonBody, readRawBody, redirect, resolveWithin, sendFile, sendJson, } from "./http.js";
+import { GeoRuntime } from "./geo-runtime.js";
+import { handleGeoApi } from "./geo-routes.js";
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_MEDIA_JSON_BYTES = 90 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
@@ -1136,10 +1138,35 @@ async function handleRequest(req, res, deps) {
         redirect(res, pathname.startsWith("/admin") || isOwnerAdminPath(pathname) ? "/admin" : "/login");
         return;
     }
+    if (isGet && (pathname === "/geo" || pathname === "/geo.html")) {
+        if (!requestSession) {
+            redirect(res, "/login");
+            return;
+        }
+        if (requestSession.kind !== "operator") {
+            throw new RelayError("The AI Visibility Audit is operator-only.", "geo_forbidden", undefined, 403);
+        }
+        const served = await sendFile(req, res, path.join(deps.publicDir, "geo.html"), { html: true });
+        if (!served)
+            throw new RelayError("The GEO console page is missing", "console_assets_missing", undefined, 500);
+        return;
+    }
     if (isGet && (pathname === "/" || pathname === "/index.html")) {
         const served = await sendFile(req, res, path.join(deps.publicDir, "index.html"), { html: true });
         if (!served)
             throw new RelayError("The console UI is missing", "console_assets_missing", undefined, 500);
+        return;
+    }
+    if (segments[0] === "api" && segments[1] === "geo") {
+        if (!deps.geo)
+            throw new RelayError("The GEO module is not available.", "geo_unavailable", undefined, 503);
+        if (!requestSession)
+            throw new RelayError("Sign in to the Relay console first", "unauthorized", undefined, 401);
+        if (requestSession.kind !== "operator") {
+            throw new RelayError("The AI Visibility Audit is operator-only.", "geo_forbidden", undefined, 403);
+        }
+        const geoUrl = new URL(req.url ?? "/", "http://relay.local");
+        await handleGeoApi(req, res, method, segments, geoUrl, deps.geo);
         return;
     }
     if (segments[0] === "api") {
@@ -2437,8 +2464,21 @@ export async function startServer(options = {}) {
         logger(`cloud admin disabled: ${errorMessage(error)}`);
     }
     let relay = null;
+    let geoRuntime = null;
     let tenantManager;
     let tenantSchedulerTimer;
+    try {
+        geoRuntime = new GeoRuntime({
+            dataDir: path.resolve(dataDirOption),
+            env,
+            logger: (message) => logger(message),
+        });
+        geoRuntime.start();
+    }
+    catch (error) {
+        logger(`GEO module disabled: ${errorMessage(error)}`);
+        geoRuntime = null;
+    }
     if (cloudAdmin) {
         tenantManager = new TenantManager({
             store: cloudAdmin.store,
@@ -2458,6 +2498,7 @@ export async function startServer(options = {}) {
         logger,
         publicDir,
         cloudAdmin: cloudAdmin ?? undefined,
+        geo: geoRuntime ?? undefined,
         pricing,
         contactFile: path.join(path.resolve(dataDirOption), "contact-requests.ndjson"),
         billing: billing ?? undefined,
@@ -2517,6 +2558,11 @@ export async function startServer(options = {}) {
                     const activeTenants = tenantManager;
                     tenantManager = undefined;
                     await activeTenants.close();
+                }
+                if (geoRuntime) {
+                    const activeGeo = geoRuntime;
+                    geoRuntime = null;
+                    activeGeo.close();
                 }
                 if (cloudAdmin) {
                     const activeCloud = cloudAdmin;

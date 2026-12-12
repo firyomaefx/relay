@@ -191,6 +191,7 @@ Relay quotes before publishing, reserves the paid portion, and settles only what
 |---|---|
 | Connect X, Threads, TikTok, YouTube, Instagram, LinkedIn, Telegram or Facebook Page | [CONNECT-ACCOUNTS.md](docs/CONNECT-ACCOUNTS.md) |
 | Connect your own Facebook Page with a Page token | [facebook-page-token.md](docs/operations/facebook-page-token.md) |
+| Audit Malaysian SME visibility in ChatGPT, Perplexity, Gemini and Grok | [geo-audit.md](docs/geo-audit.md) |
 | Apply for TikTok Content Posting API audit | [tiktok-content-posting-audit.md](docs/operations/tiktok-content-posting-audit.md) |
 | Create developer apps and go live | [GOING-LIVE.md](docs/GOING-LIVE.md) |
 | Connect an AI assistant | [connect-ai.md](docs/operations/connect-ai.md) |
