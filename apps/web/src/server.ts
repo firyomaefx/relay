@@ -746,6 +746,21 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, deps: Ha
         void fetch(webhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: `Relay contact request from ${name} <${email}>: ${message}` }), signal: AbortSignal.timeout(5000) })
           .catch((error: unknown) => deps.logger(`contact webhook failed: ${errorMessage(error)}`));
       }
+      const contactTo = parseEmailFrom(
+        process.env.RELAY_CONTACT_EMAIL?.trim() ||
+        process.env.RELAY_BREVO_SENDER?.trim() ||
+        process.env.RELAY_EMAIL_FROM?.trim() ||
+        "",
+      ).email;
+      if (contactTo && deps.cloudAdmin?.email?.apiKey) {
+        const safe = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char] ?? char));
+        void sendEmail(deps.cloudAdmin.email, {
+          to: contactTo,
+          subject: `Relay contact request from ${name}`,
+          text: `From: ${name} <${email}>\n\n${message}`,
+          html: `<p><strong>From:</strong> ${safe(name)} &lt;${safe(email)}&gt;</p><pre style="white-space:pre-wrap;font:inherit">${safe(message)}</pre>`,
+        }).catch((error: unknown) => deps.logger(`contact email failed: ${errorMessage(error)}`));
+      }
       sendJson(res, 201, { ok: true });
       return;
     }
