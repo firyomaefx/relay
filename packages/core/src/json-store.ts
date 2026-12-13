@@ -27,6 +27,7 @@ export interface PendingAuth {
   platform: PlatformId;
   accountId?: string;
   label?: string;
+  actor?: "person" | "organization";
   codeVerifier: string;
   redirectUri: string;
   createdAt: string;
@@ -262,4 +263,3 @@ function normalizeEmailAutomation(value: unknown): EmailAutomationState {
     actions: Array.isArray(raw.actions) ? raw.actions : [],
   };
 }
-

@@ -6313,3 +6313,10 @@ body[data-role="customer"] .publish-panel{position:sticky;top:84px}
 }
 
 .home-perf-platform[data-tone="muted"] strong { color: #66736b; font-weight: 500; }
+
+/* LinkedIn coach embedded in Compose */
+.coach-score{margin:10px 0 2px;font-size:32px;font-weight:800;letter-spacing:-.04em;color:var(--mint,#b8f5d0)}
+.coach-score span{font-size:14px;color:var(--muted,#a3ada6);font-weight:500;margin-left:2px}
+.coach-issue{display:grid;gap:3px;border-left:3px solid #e0b35a;padding:7px 9px;margin:8px 0;font-size:12px;line-height:1.45}
+.coach-issue.high{border-color:#ff9d8a}.coach-issue.low{border-color:#6ba3ff}
+.coach-issue strong{font-weight:650}.coach-issue span{color:#a3ada6}

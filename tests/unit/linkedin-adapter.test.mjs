@@ -196,3 +196,61 @@ test("LinkedIn document post initializes, uploads and creates a document post", 
   assert.equal(body.content.media.id, "urn:li:document:789");
   assert.equal(body.content.media.title, "Growth deck");
 });
+test("LinkedIn page authorize requests organization scopes", async () => {
+  const { ctx } = makeContext(() => jsonResponse({}));
+  const result = await new LinkedInAdapter().authorize(ctx, {
+    state: "state-page",
+    codeVerifier: "verifier",
+    redirectUri: "https://relay.example/auth/callback/linkedin",
+    actor: "organization",
+  });
+  assert.equal(result.kind, "redirect");
+  const scope = new URL(result.url).searchParams.get("scope");
+  assert.match(scope, /w_organization_social/);
+  assert.match(scope, /r_organization_social/);
+  assert.match(scope, /r_organization_admin/);
+});
+
+test("LinkedIn page exchange selects an administered page", async () => {
+  const { ctx } = makeContext((call) => {
+    if (call.url.includes("accessToken")) return jsonResponse({ access_token: "page-access", expires_in: 3600, scope: "openid profile r_organization_admin w_organization_social r_organization_social" });
+    if (call.url.includes("userinfo")) return jsonResponse({ sub: "member-page-admin", name: "Page Admin" });
+    if (call.url.includes("organizationalEntityAcls")) return jsonResponse({ elements: [{ organizationalTarget: "urn:li:organization:105581551" }] });
+    if (call.url.includes("organizations/105581551")) return jsonResponse({ localizedName: "Relay Cloud", vanityName: "relaycloud" });
+    return jsonResponse({});
+  });
+  const result = await new LinkedInAdapter().exchange(ctx, {
+    code: "code-page",
+    state: "state-page",
+    codeVerifier: "verifier",
+    redirectUri: "https://relay.example/auth/callback/linkedin",
+    actor: "organization",
+  });
+  assert.equal(result.profile.externalId, "105581551");
+  assert.equal(result.profile.displayName, "Relay Cloud");
+  assert.equal(result.accountMeta.actorType, "organization");
+  assert.equal(result.accountMeta.organizationUrn, "urn:li:organization:105581551");
+});
+
+test("LinkedIn page post publishes with the organization author", async () => {
+  const { ctx, calls } = makeContext(() =>
+    new Response("", { status: 201, headers: { "x-restli-id": "urn:li:share:page" } }),
+  );
+  const result = await new LinkedInAdapter().publish(ctx, {
+    account: {
+      ...account,
+      id: "linkedin:105581551",
+      handle: "relaycloud",
+      displayName: "Relay Cloud",
+      externalId: "105581551",
+      actorType: "organization",
+      organizationUrn: "urn:li:organization:105581551",
+      scopes: ["openid", "profile", "r_organization_admin", "w_organization_social", "r_organization_social"],
+    },
+    tokens: { accessToken: "page-token" },
+    post: { platform: "linkedin", parts: [{ text: "Page post", media: [] }], options: {} },
+  });
+  assert.equal(result.platformPostId, "urn:li:share:page");
+  const post = calls.find((call) => call.url === "https://api.linkedin.com/rest/posts");
+  assert.equal(JSON.parse(post.init.body).author, "urn:li:organization:105581551");
+});

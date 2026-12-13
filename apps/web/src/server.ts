@@ -1978,8 +1978,15 @@ if (resource === "mcp" && segments[2] === "connection") {
     const redirectBase = typeof body.redirectBase === "string" && body.redirectBase.trim() ? body.redirectBase.trim() : undefined;
     const label = typeof body.label === "string" && body.label.trim() ? body.label.trim() : undefined;
     const requestedId = typeof body.accountId === "string" && body.accountId.trim() ? body.accountId.trim() : undefined;
+    const actor = platform === "linkedin" && body.actor === "organization" ? "organization" : undefined;
     const accounts = await relay.accounts();
-    assertAccountCanConnect(accounts, platform, requestedId);
+    if (actor === "organization") {
+      if (accounts.some((account) => account.platform === "linkedin" && account.actorType === "organization")) {
+        throw new RelayError("A LinkedIn Page is already connected. Disconnect it before connecting another Page.", "linkedin_page_already_connected", undefined, 409);
+      }
+    } else {
+      assertAccountCanConnect(accounts, platform, requestedId);
+    }
     const accountId = requestedId;
     if (platform === "telegram") {
       const token = typeof body.token === "string"
@@ -2043,6 +2050,7 @@ if (resource === "mcp" && segments[2] === "connection") {
       ...(redirectBase ? { redirectBase } : {}),
       ...(label ? { label } : {}),
       ...(accountId ? { accountId } : {}),
+      ...(actor ? { actor } : {}),
     });
     if (result.mode === "redirect") {
       recordConnectEvent(deps, req, {
@@ -3048,7 +3056,6 @@ export async function runMain(): Promise<void> {
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
-
 
 
 

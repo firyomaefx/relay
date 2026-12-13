@@ -31,10 +31,13 @@ const POSTS_URL = "https://api.linkedin.com/rest/posts";
 const IMAGES_URL = "https://api.linkedin.com/rest/images";
 const VIDEOS_URL = "https://api.linkedin.com/rest/videos";
 const DOCUMENTS_URL = "https://api.linkedin.com/rest/documents";
+const ORGANIZATION_ACLS_URL = "https://api.linkedin.com/v2/organizationalEntityAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED";
+const ORGANIZATIONS_URL = "https://api.linkedin.com/v2/organizations";
 
 /** Pin a tested LinkedIn version; upgrade deliberately, never silently. */
 const API_VERSION = "202608";
 const SCOPES = ["openid", "profile", "w_member_social"] as const;
+const PAGE_SCOPES = ["openid", "profile", "r_organization_admin", "w_organization_social", "r_organization_social"] as const;
 const VIDEO_POLL_LIMIT = 60;
 const VIDEO_POLL_INTERVAL_MS = 2000;
 
@@ -51,6 +54,13 @@ function personUrn(account: { externalId?: string; id: string; handle: string })
   if (account.externalId) return `urn:li:person:${account.externalId}`;
   if (account.id.startsWith("urn:li:person:")) return account.id;
   return `urn:li:person:${account.handle}`;
+}
+
+function organizationUrn(account: { externalId?: string; id: string; handle: string; organizationUrn?: string }): string {
+  if (account.organizationUrn) return account.organizationUrn;
+  if (account.externalId) return `urn:li:organization:${account.externalId}`;
+  if (account.id.startsWith("urn:li:organization:")) return account.id;
+  return `urn:li:organization:${account.handle}`;
 }
 
 function postUrl(postId: string): string {
@@ -142,7 +152,7 @@ export class LinkedInAdapter implements PlatformAdapter {
     url.searchParams.set("client_id", clientId);
     url.searchParams.set("redirect_uri", req.redirectUri);
     url.searchParams.set("state", req.state);
-    url.searchParams.set("scope", SCOPES.join(" "));
+    url.searchParams.set("scope", (req.actor === "organization" ? PAGE_SCOPES : SCOPES).join(" "));
     return { kind: "redirect", url: url.toString() };
   }
 
@@ -170,13 +180,67 @@ export class LinkedInAdapter implements PlatformAdapter {
     const externalId = getString(profileObject, "sub");
     if (!externalId) throw new RelayError("LinkedIn userinfo did not return a subject", "linkedin_profile_missing");
     const name = getString(profileObject, "name") ?? getString(profileObject, "given_name") ?? externalId;
-    const profile: ProfileInfo = {
+    let profile: ProfileInfo = {
       externalId,
       handle: getString(profileObject, "preferred_username") ?? externalId,
       displayName: name,
       ...(getString(profileObject, "picture") ? { avatarUrl: getString(profileObject, "picture") } : {}),
     };
+    if (req.actor === "organization") {
+      const organizations = await this.adminOrganizations(ctx, tokens);
+      const organization = organizations[0];
+      if (!organization) {
+        throw new RelayError(
+          "No LinkedIn company page was found for this account. Confirm that you are a page admin and that the app has Community Management API access.",
+          "linkedin_page_none",
+          undefined,
+          400,
+        );
+      }
+      const orgId = organization.split(":").pop() ?? organization;
+      let pageName = `LinkedIn Page ${orgId}`;
+      let pageHandle = organization;
+      try {
+        const orgBody = await providerFetch(
+          ctx,
+          "LinkedIn page details",
+          `${ORGANIZATIONS_URL}/${encodeURIComponent(orgId)}?projection=(localizedName,vanityName)`,
+          { headers: linkedinHeaders(tokens.accessToken) },
+        );
+        const org = asObject(orgBody);
+        pageName = getString(org, "localizedName") ?? pageName;
+        pageHandle = getString(org, "vanityName") ?? pageHandle;
+      } catch {
+        // The ACL is enough to publish; page details are display-only.
+      }
+      profile = {
+        externalId: orgId,
+        handle: pageHandle,
+        displayName: pageName,
+      };
+      return {
+        profile,
+        tokens,
+        scopes: [...PAGE_SCOPES],
+        accountMeta: {
+          actorType: "organization",
+          organizationUrn: organization,
+          label: pageName,
+        },
+      };
+    }
     return { profile, tokens, scopes: [...SCOPES] };
+  }
+
+  private async adminOrganizations(ctx: AdapterContext, tokens: OAuthTokens): Promise<string[]> {
+    const body = await providerFetch(ctx, "LinkedIn page list", ORGANIZATION_ACLS_URL, {
+      headers: linkedinHeaders(tokens.accessToken),
+    });
+    const elements = Array.isArray(asObject(body)?.elements) ? (asObject(body)?.elements as unknown[]) : [];
+    const urns = elements
+      .map((entry) => getString(asObject(entry), "organizationalTarget"))
+      .filter((value): value is string => Boolean(value));
+    return [...new Set(urns)];
   }
 
   async refresh(ctx: AdapterContext, tokens: OAuthTokens): Promise<OAuthTokens> {
@@ -208,7 +272,17 @@ export class LinkedInAdapter implements PlatformAdapter {
       throw new RelayError("LinkedIn supports one image, one video or one PDF document per post.", "linkedin_media_limit", undefined, 400);
     }
 
-    const author = personUrn(input.account);
+    if (input.account.actorType === "organization" && !input.account.scopes?.includes("w_organization_social")) {
+      throw new RelayError(
+        "LinkedIn Page publishing needs organization permissions. Reconnect the page after LinkedIn approves Community Management API access.",
+        "linkedin_page_scope_missing",
+        undefined,
+        403,
+      );
+    }
+    const author = input.account.actorType === "organization"
+      ? organizationUrn(input.account)
+      : personUrn(input.account);
     let mediaUrn: string | undefined;
     if (part.media[0]) {
       const blob = await ctx.readMedia(part.media[0]);
@@ -375,5 +449,3 @@ export class LinkedInAdapter implements PlatformAdapter {
     throw new RelayError("LinkedIn video processing timed out", "linkedin_video_processing_timeout", undefined, 504);
   }
 }
-
-

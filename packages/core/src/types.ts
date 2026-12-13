@@ -351,6 +351,10 @@ export interface Account {
   externalId?: string;
   label?: string;
   primaryForPlatform?: boolean;
+  /** LinkedIn only: publish as a member profile or a company page. */
+  actorType?: "person" | "organization";
+  /** LinkedIn company page URN, for actorType organization. */
+  organizationUrn?: string;
 }
 
 export interface OAuthTokens {
@@ -374,6 +378,8 @@ export interface AuthorizeRequest {
   /** PKCE code verifier (43-128 chars). Adapters that do not use PKCE ignore it. */
   codeVerifier: string;
   redirectUri: string;
+  /** Optional actor selection for multi-actor platforms (LinkedIn page). */
+  actor?: "person" | "organization";
 }
 
 export type AuthorizeResult =
@@ -385,6 +391,7 @@ export interface ExchangeRequest {
   state: string;
   codeVerifier: string;
   redirectUri: string;
+  actor?: "person" | "organization";
 }
 
 /** Token-based connect for platforms that do not use OAuth (Telegram bot tokens). */
@@ -404,6 +411,12 @@ export interface ConnectResult {
   profile: ProfileInfo;
   tokens: OAuthTokens;
   scopes: string[];
+  /** Optional actor metadata for platforms that support multiple actor types. */
+  accountMeta?: {
+    actorType?: "person" | "organization";
+    organizationUrn?: string;
+    label?: string;
+  };
 }
 
 export interface MediaBlob {
@@ -956,6 +969,5 @@ export interface SchedulerStatus {
   ownedByThisProcess: boolean;
   intervalMs: number;
 }
-
 
 

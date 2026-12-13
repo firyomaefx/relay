@@ -800,7 +800,10 @@ export class RelayService {
     );
   }
 
-  async beginConnect(platform: PlatformId, options: { redirectBase?: string; accountId?: string; label?: string } = {}): Promise<BeginConnectResult> {
+  async beginConnect(
+    platform: PlatformId,
+    options: { redirectBase?: string; accountId?: string; label?: string; actor?: "person" | "organization" } = {},
+  ): Promise<BeginConnectResult> {
     const adapter = this.getAdapter(platform);
     const ctx = this.adapterContext();
     // Google OAuth web clients require a registered redirect URI. localhost is
@@ -821,11 +824,15 @@ export class RelayService {
     }
 
     if (!this.adapterIsLive(adapter)) {
-      const result = await adapter.authorize(ctx, { state: "mock", codeVerifier: "mock", redirectUri });
+      const result = await adapter.authorize(ctx, { state: "mock", codeVerifier: "mock", redirectUri, ...(options.actor ? { actor: options.actor } : {}) });
       if (result.kind !== "mock") {
         throw new RelayError(`${platform} adapter unexpectedly requested a redirect in simulated mode`, "adapter_state");
       }
-      const account = await this.saveAccount(platform, result.profile, null, "mock", result.scopes, { accountId: options.accountId, label: options.label });
+      const account = await this.saveAccount(platform, result.profile, null, "mock", result.scopes, {
+        accountId: options.accountId,
+        label: options.label,
+        actor: options.actor,
+      });
       return { mode: "connected", account };
     }
 
@@ -841,9 +848,17 @@ export class RelayService {
     const state = randomToken(24);
     const codeVerifier = randomToken(48);
     await this.store.mutate((db) => {
-      db.oauth[state] = { platform, ...(options.accountId ? { accountId: options.accountId } : {}), ...(options.label ? { label: options.label } : {}), codeVerifier, redirectUri, createdAt: this.now().toISOString() };
+      db.oauth[state] = {
+        platform,
+        ...(options.accountId ? { accountId: options.accountId } : {}),
+        ...(options.label ? { label: options.label } : {}),
+        ...(options.actor ? { actor: options.actor } : {}),
+        codeVerifier,
+        redirectUri,
+        createdAt: this.now().toISOString(),
+      };
     });
-    const result = await adapter.authorize(ctx, { state, codeVerifier, redirectUri });
+    const result = await adapter.authorize(ctx, { state, codeVerifier, redirectUri, ...(options.actor ? { actor: options.actor } : {}) });
     if (result.kind !== "redirect") {
       throw new RelayError(`${platform} adapter did not return a sign-in URL`, "adapter_state");
     }
@@ -869,8 +884,14 @@ export class RelayService {
       state: params.state,
       codeVerifier: pending.codeVerifier,
       redirectUri: pending.redirectUri,
+      ...(pending.actor ? { actor: pending.actor } : {}),
     });
-    const account = await this.saveAccount(platform, result.profile, result.tokens, "live", result.scopes, { accountId: pending.accountId, label: pending.label });
+    const account = await this.saveAccount(platform, result.profile, result.tokens, "live", result.scopes, {
+      accountId: pending.accountId,
+      label: result.accountMeta?.label ?? pending.label,
+      actor: result.accountMeta?.actorType ?? pending.actor,
+      organizationUrn: result.accountMeta?.organizationUrn,
+    });
     await this.store.mutate((db) => {
       delete db.oauth[params.state];
     });
@@ -883,7 +904,12 @@ export class RelayService {
     tokens: OAuthTokens | null,
     mode: "live" | "mock",
     scopes: string[],
-    options: { accountId?: string; label?: string } = {},
+    options: {
+      accountId?: string;
+      label?: string;
+      actor?: "person" | "organization";
+      organizationUrn?: string;
+    } = {},
   ): Promise<Account> {
     const id = options.accountId || `${platform}:${profile.externalId || profile.handle}`;
     const account: Account = {
@@ -897,6 +923,8 @@ export class RelayService {
       scopes,
       externalId: profile.externalId,
       label: options.label?.trim() || `${platform} account`,
+      ...(options.actor ? { actorType: options.actor } : {}),
+      ...(options.organizationUrn ? { organizationUrn: options.organizationUrn } : {}),
     };
     const secret = tokens ? this.box.encrypt(tokens) : null;
     await this.store.mutate((db) => {
@@ -2667,7 +2695,6 @@ export class RelayService {
     await this.stopScheduler();
   }
 }
-
 
 
 

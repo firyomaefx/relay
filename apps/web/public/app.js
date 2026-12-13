@@ -90,13 +90,13 @@
       glyph: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.98 3.5A2.5 2.5 0 1 0 5 8.5a2.5 2.5 0 0 0-.02-5ZM3 9.75h4v10.75H3V9.75Zm6.5 0h3.83v1.47h.05c.53-.95 1.83-1.95 3.77-1.95 4.03 0 4.78 2.52 4.78 5.8v5.43h-4v-4.82c0-1.15-.02-2.63-1.68-2.63-1.68 0-1.94 1.25-1.94 2.55v4.9H9.5V9.75Z"/></svg>`,
       tagline: "Professional posts and updates.",
       connectLabel: "Sign in with LinkedIn",
-      emptyNote: "No LinkedIn account connected. LinkedIn posts support text, one image or one video.",
+      emptyNote: "No LinkedIn account connected. Connect your profile, or use the LinkedIn Page card to post as Relay Cloud.",
       envId: "LINKEDIN_CLIENT_ID",
       envSecret: "LINKEDIN_CLIENT_SECRET",
       docs: "developer.linkedin.com",
       portal: "https://www.linkedin.com/developers/apps",
       portalLabel: "Open LinkedIn developer apps",
-      scopes: "openid · profile · w_member_social",
+      scopes: "Profile: openid · profile · w_member_social",
       videoExt: ["mp4", "mov"],
     },
     telegram: {
@@ -224,6 +224,7 @@
     screen: "compose",
     seeded: false,
     selected: new Set(),
+    linkedinAccountId: "",
     parts: [newPart()],
     options: {
       replySetting: "everyone",
@@ -302,6 +303,10 @@
   }
 
   function accountFor(platform) {
+    if (platform === "linkedin" && state.linkedinAccountId) {
+      const chosen = state.accounts.find((account) => account.platform === "linkedin" && account.id === state.linkedinAccountId);
+      if (chosen) return chosen;
+    }
     return state.accounts.find((account) => account.platform === platform) ?? platformStatus(platform)?.account ?? null;
   }
 
@@ -564,6 +569,9 @@
       if (Object.keys(entry).length) options[platform] = entry;
     }
     if (Object.keys(options).length) draft.options = options;
+    if (platforms.includes("linkedin") && state.linkedinAccountId) {
+      draft.accountIds = { linkedin: state.linkedinAccountId };
+    }
     return draft;
   }
 
@@ -2969,17 +2977,72 @@
     </div>`;
   }
 
+  function linkedinPageCardHtml(index, account) {
+    const credential = state.credentials.find((entry) => entry.platform === "linkedin");
+    const needsSetup = !credential?.configured;
+    const connected = Boolean(account);
+    const modeBadge = connected
+      ? statusBadge(account.mode === "live" ? "Live" : "Simulated", account.mode === "live" ? "live" : "mock")
+      : statusBadge("Not connected", "neutral");
+    const body = connected
+      ? `<div class="account-connected">
+          <span class="avatar" aria-hidden="true">${escapeHtml(initials(account.displayName || account.handle))}</span>
+          <div class="account-handle">
+            <strong>${escapeHtml(account.displayName || account.handle)}</strong>
+            <span>${escapeHtml(account.organizationUrn || account.handle)}</span>
+          </div>
+          ${modeBadge}
+        </div>
+        <div class="account-scopes">${(account.scopes ?? []).slice(0, 4).map((scope) => `<span class="scope-tag">${escapeHtml(scope)}</span>`).join("")}</div>
+        <div class="account-actions">
+          <button class="ghost-btn" type="button" data-connect="linkedin" data-actor="organization">Reconnect page</button>
+          <button class="ghost-btn" type="button" data-disconnect="linkedin" data-account-id="${escapeAttr(account.id)}">Disconnect</button>
+        </div>`
+      : `<div class="account-empty">${ICONS.lock}<span>${needsSetup
+          ? "LinkedIn app credentials are missing. Add them in Settings first."
+          : "Connect the Relay Cloud company page. This requires LinkedIn Community Management API access and a page admin role."}</span></div>
+        <div class="account-connect">
+          <button class="ghost-btn connect-btn" type="button" ${needsSetup ? 'data-goto="settings"' : 'data-connect="linkedin" data-actor="organization"'}>
+            <span>${escapeHtml(needsSetup ? "Set up LinkedIn app" : "Connect LinkedIn Page")}</span>
+            ${ICONS.arrow}
+          </button>
+        </div>`;
+    return `<div class="bezel account-card reveal" data-platform="linkedin" data-actor="organization" style="--i:${index}">
+      <section class="panel" aria-label="LinkedIn Page account">
+        <div class="account-top">
+          <span class="glyph" data-platform="linkedin" aria-hidden="true">${PLATFORM_META.linkedin.glyph}</span>
+          <div class="account-identity">
+            <div class="account-name">LinkedIn Page</div>
+            <p class="account-desc">Post as Relay Cloud, not as your personal profile.</p>
+          </div>
+        </div>
+        ${body}
+        <div class="account-foot">
+          <span>${connected ? "Page actor · encrypted with the account" : "Requires page admin + Community Management API"}</span>
+          <span class="status-badge" data-tone="${connected ? "live" : "neutral"}">${connected ? "Connected" : "Not connected"}</span>
+        </div>
+      </section>
+    </div>`;
+  }
+
   function renderAccounts() {
     const cards = [];
     const platforms = availablePlatforms();
     let index = 0;
     for (const platform of platforms) {
       const accounts = state.accounts.filter((account) => account.platform === platform);
-      if (accounts.length === 0) {
+      const pageAccount = platform === "linkedin"
+        ? accounts.find((account) => account.actorType === "organization") ?? null
+        : null;
+      const regularAccounts = pageAccount
+        ? accounts.filter((account) => account.id !== pageAccount.id)
+        : accounts;
+      if (regularAccounts.length === 0) {
         cards.push(accountCardHtml(platform, index++, null));
       } else {
-        for (const account of accounts) cards.push(accountCardHtml(platform, index++, account));
+        for (const account of regularAccounts) cards.push(accountCardHtml(platform, index++, account));
       }
+      if (platform === "linkedin") cards.push(linkedinPageCardHtml(index++, pageAccount));
     }
     // Facebook is intentionally visible before it can be connected. The Page
     // adapter is feature-flagged; the personal profile path is not permitted by
@@ -3174,7 +3237,8 @@
       openFacebookConnect(options);
       return;
     }
-    const { oauth: _oauth, ...requestOptions } = options;
+    const { oauth: _oauth, actor, ...requestOptions } = options;
+    if (actor) requestOptions.actor = actor;
     const credential = state.credentials.find((entry) => entry.platform === platform);
     if (platform === "linkedin" && !credential?.configured) {
       toast({ tone: "info", title: "LinkedIn app setup needed", text: "Add LinkedIn client ID and secret in Settings before signing in." });
@@ -3765,6 +3829,8 @@
     renderTargets();
     renderComposePlatformOptions();
     renderParts();
+    updateLinkedInCoachVisibility();
+    renderLinkedInActor();
     if (els.replySetting && document.activeElement !== els.replySetting) els.replySetting.value = state.options.replySetting;
     if (els.tiktokPrivacy && document.activeElement !== els.tiktokPrivacy) els.tiktokPrivacy.value = state.options.tiktokPrivacy;
     if (els.tiktokMode && document.activeElement !== els.tiktokMode) els.tiktokMode.value = state.options.tiktokMode;
@@ -3780,6 +3846,77 @@
     renderPreflight();
     renderResults();
     updatePublishAvailability();
+  }
+
+  function updateLinkedInCoachVisibility() {
+    if (!els.linkedinCoachWrap) return;
+    els.linkedinCoachWrap.hidden = !state.selected.has("linkedin");
+  }
+
+  function renderLinkedInActor() {
+    if (!els.linkedinActorField || !els.linkedinActorSelect) return;
+    const accounts = state.accounts.filter((account) => account.platform === "linkedin");
+    const show = state.selected.has("linkedin") && accounts.length > 1;
+    els.linkedinActorField.hidden = !show;
+    if (!show) return;
+    const current = accounts.some((account) => account.id === state.linkedinAccountId)
+      ? state.linkedinAccountId
+      : accountFor("linkedin")?.id ?? accounts[0].id;
+    state.linkedinAccountId = current;
+    els.linkedinActorSelect.innerHTML = accounts
+      .map((account) => {
+        const actor = account.actorType === "organization" ? "Page" : "Profile";
+        return `<option value="${escapeAttr(account.id)}" ${account.id === current ? "selected" : ""}>LinkedIn ${actor} · ${escapeHtml(account.displayName || account.handle)}</option>`;
+      })
+      .join("");
+  }
+
+  async function coachLinkedInDraft() {
+    if (!els.linkedinCoachResult) return;
+    const draft = buildDraft();
+    const text = draftText(draft).trim();
+    if (!text) {
+      els.linkedinCoachResult.innerHTML = '<p class="fine-print">Write a draft first.</p>';
+      return;
+    }
+    const media = draft.media ?? draft.thread?.flatMap((part) => part.media ?? []) ?? [];
+    const format = media.some((item) => item.kind === "document")
+      ? "document"
+      : media.some((item) => item.kind === "video")
+        ? "video"
+        : media.length
+          ? "image"
+          : "text";
+    const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+    const button = els.linkedinCoachBtn;
+    if (button) button.disabled = true;
+    els.linkedinCoachResult.innerHTML = '<p class="fine-print">Checking…</p>';
+    try {
+      const response = await api("/api/linkedin/coach", {
+        method: "POST",
+        body: {
+          hook: lines[0] ?? "",
+          body: lines.slice(1).join("\n\n"),
+          cta: "",
+          format,
+          hasExternalLink: /https?:\/\//i.test(text),
+          hashtags: [...text.matchAll(/(^|\s)#[\p{L}\p{N}_]+/gu)].map((match) => match[0].trim()),
+        },
+      });
+      const result = response.result ?? {};
+      const issues = Array.isArray(result.issues) ? result.issues : [];
+      els.linkedinCoachResult.innerHTML = `
+        <p class="coach-score">${escapeHtml(String(result.score ?? "—"))}<span>/100</span></p>
+        <p class="fine-print">${escapeHtml(String(result.wordCount ?? 0))} words · recommended format: ${escapeHtml(result.recommendedFormat ?? format)}</p>
+        ${issues.length
+          ? issues.map((issue) => `<div class="coach-issue ${escapeAttr(issue.severity ?? "low")}"><strong>${escapeHtml(issue.message ?? "")}</strong><span>${escapeHtml(issue.suggestion ?? "")}</span></div>`).join("")
+          : '<p class="fine-print">No blocking issues found. Publish or schedule when ready.</p>'}
+      `;
+    } catch (error) {
+      els.linkedinCoachResult.innerHTML = `<p class="form-error">${escapeHtml(error.message ?? "Coach unavailable.")}</p>`;
+    } finally {
+      if (button) button.disabled = false;
+    }
   }
 
   function emailHtmlFromText(text) {
@@ -4362,6 +4499,11 @@
       preflight: $("#preflight"),
       preflightSpinner: $("#preflightSpinner"),
       previews: $("#previews"),
+      linkedinCoachWrap: $("#linkedinCoachWrap"),
+      linkedinCoachBtn: $("#linkedinCoachBtn"),
+      linkedinCoachResult: $("#linkedinCoachResult"),
+      linkedinActorField: $("#linkedinActorField"),
+      linkedinActorSelect: $("#linkedinActorSelect"),
       queueListView: $("#queueListView"),
       queueCalendarView: $("#queueCalendarView"),
       calendarPanel: $("#calendarPanel"),
@@ -4885,7 +5027,10 @@
       }
       const connect = event.target.closest("[data-connect]");
       if (connect) {
-        void connectPlatform(connect.dataset.connect, connect.dataset.accountId ? { accountId: connect.dataset.accountId } : {});
+        void connectPlatform(connect.dataset.connect, {
+          ...(connect.dataset.accountId ? { accountId: connect.dataset.accountId } : {}),
+          ...(connect.dataset.actor ? { actor: connect.dataset.actor } : {}),
+        });
         return;
       }
       const disconnect = event.target.closest("[data-disconnect]");
@@ -5051,6 +5196,12 @@
     els.publishBtn.addEventListener("click", () => void handlePublish("now"));
     els.scheduleBtn?.addEventListener("click", () => void handlePublish("schedule"));
     els.clearBtn.addEventListener("click", () => void clearDraft());
+    els.linkedinActorSelect?.addEventListener("change", () => {
+      state.linkedinAccountId = els.linkedinActorSelect.value;
+      updateSummary();
+      renderPreviews();
+      scheduleValidation();
+    });
 
     els.postsList.addEventListener("click", (event) => {
       const cancel = event.target.closest("[data-cancel]");
@@ -5319,18 +5470,6 @@
     if (pollTimer) window.clearInterval(pollTimer);
   });
 })();
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
