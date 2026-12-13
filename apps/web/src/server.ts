@@ -1701,7 +1701,12 @@ async function handleApi(
       }
       sendJson(res, 200, {
         role: session.kind,
-        settings: { ...settings, passwordProtected: deps.session.enabled, ...(operator ? {} : { dataDir: "" }) },
+        settings: {
+          ...settings,
+          passwordProtected: deps.session.enabled,
+          linkedinPageEnabled: process.env.RELAY_LINKEDIN_PAGE === "1",
+          ...(operator ? {} : { dataDir: "" }),
+        },
         accounts,
         queue,
         ...(light ? {} : { history: historyWithCost(history, deps.pricing) }),
@@ -1979,6 +1984,14 @@ if (resource === "mcp" && segments[2] === "connection") {
     const label = typeof body.label === "string" && body.label.trim() ? body.label.trim() : undefined;
     const requestedId = typeof body.accountId === "string" && body.accountId.trim() ? body.accountId.trim() : undefined;
     const actor = platform === "linkedin" && body.actor === "organization" ? "organization" : undefined;
+    if (actor === "organization" && process.env.RELAY_LINKEDIN_PAGE !== "1") {
+      throw new RelayError(
+        "LinkedIn Page posting is waiting for LinkedIn Community Management API approval. The page connect will be enabled after LinkedIn authorizes the organization scopes.",
+        "linkedin_page_not_enabled",
+        undefined,
+        403,
+      );
+    }
     const accounts = await relay.accounts();
     if (actor === "organization") {
       if (accounts.some((account) => account.platform === "linkedin" && account.actorType === "organization")) {
@@ -3056,8 +3069,6 @@ export async function runMain(): Promise<void> {
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
-
-
 
 
 

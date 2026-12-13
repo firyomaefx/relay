@@ -2981,6 +2981,7 @@
     const credential = state.credentials.find((entry) => entry.platform === "linkedin");
     const needsSetup = !credential?.configured;
     const connected = Boolean(account);
+    const pageEnabled = state.settings?.linkedinPageEnabled === true;
     const modeBadge = connected
       ? statusBadge(account.mode === "live" ? "Live" : "Simulated", account.mode === "live" ? "live" : "mock")
       : statusBadge("Not connected", "neutral");
@@ -3000,10 +3001,12 @@
         </div>`
       : `<div class="account-empty">${ICONS.lock}<span>${needsSetup
           ? "LinkedIn app credentials are missing. Add them in Settings first."
-          : "Connect the Relay Cloud company page. This requires LinkedIn Community Management API access and a page admin role."}</span></div>
+          : pageEnabled
+            ? "Connect the Relay Cloud company page as a page admin."
+            : "LinkedIn has not authorized Community Management API scopes yet. Page connect is disabled until w_organization_social is approved."}</span></div>
         <div class="account-connect">
-          <button class="ghost-btn connect-btn" type="button" ${needsSetup ? 'data-goto="settings"' : 'data-connect="linkedin" data-actor="organization"'}>
-            <span>${escapeHtml(needsSetup ? "Set up LinkedIn app" : "Connect LinkedIn Page")}</span>
+          <button class="ghost-btn connect-btn" type="button" ${needsSetup ? 'data-goto="settings"' : pageEnabled ? 'data-connect="linkedin" data-actor="organization"' : "disabled"}>
+            <span>${escapeHtml(needsSetup ? "Set up LinkedIn app" : pageEnabled ? "Connect LinkedIn Page" : "Awaiting LinkedIn approval")}</span>
             ${ICONS.arrow}
           </button>
         </div>`;
@@ -5470,8 +5473,6 @@
     if (pollTimer) window.clearInterval(pollTimer);
   });
 })();
-
-
 
 
 

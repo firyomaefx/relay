@@ -32,6 +32,7 @@ LinkedIn-first workspace for planning, publishing and measuring posts.
 The current app has `openid`, `profile` and `w_member_social` for a personal profile.
 
 - **LinkedIn Page posting** is a separate account in Accounts. It needs LinkedIn Community Management API access, `r_organization_admin`, `r_organization_social` and `w_organization_social`, plus a page-admin role. The page is selected at OAuth time and publishes with `urn:li:organization:<id>`. It does not replace or overwrite the personal profile connection.
+- Page connect is hidden/disabled until `RELAY_LINKEDIN_PAGE=1`. Set it only after LinkedIn approves the organization scopes; otherwise the OAuth provider returns **Scope "w_organization_social" is not authorized for your application**.
 - Document posts use the official Documents API and work with the current member scope.
 - Post analytics require restricted LinkedIn access. Until approved, metrics are **manual** and the UI says so.
 - First-comment automation requires `w_member_social_feed` (Comments API); it is not enabled in this release.
