@@ -48,6 +48,13 @@ If your LinkedIn feels quiet, I am offering a free 10-minute call. No pitch. We 
 
 Post 2–3 times a week. The founder publishes from the personal profile; the company page shares and comments. Reply to comments in the first 60–90 minutes.
 
+## Published and scheduled
+
+- Founder post on the personal profile (pinned): https://www.linkedin.com/feed/update/urn:li:share:7537756288387317760/
+- Founder post on the Relay Cloud company page: https://www.linkedin.com/posts/relaycloud_i-built-relay-after-watching-good-people-activity-7537757050165063680-irR5
+- Eleven follow-up posts are queued through the Relay scheduler for 2026-12-16 through 2027-01-08. The machine-readable copy is in `calendar-2026-12.json`.
+- The company page post is the first page update; the founder profile is the primary distribution channel.
+
 ### Week 1 — name the quiet problem
 
 1. **Founder story:** "I built Relay after watching good people post once, get silence, and stop."
