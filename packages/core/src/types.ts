@@ -21,7 +21,7 @@ export interface MediaItem {
   path?: string;
   /** Publicly reachable URL. Required by platforms that pull media from a URL. */
   url?: string;
-  kind: "image" | "video";
+  kind: "image" | "video" | "document";
   altText?: string;
 }
 
@@ -77,6 +77,8 @@ export interface PlatformOptions {
   youtubeDescription?: string;
   /** YouTube: up to 15 tags. */
   youtubeTags?: string[];
+  /** LinkedIn: title shown on a document post. Defaults to the filename. */
+  linkedinDocumentTitle?: string;
   /** YouTube: numeric category id (default 27 = Education). */
   youtubeCategoryId?: string;
   /** YouTube: COPPA declaration. Defaults to false. */
@@ -320,6 +322,9 @@ export interface PlatformLimits {
   maxVideoBytes: number;
   allowedImageTypes: readonly string[];
   allowedVideoTypes: readonly string[];
+  /** LinkedIn document posts (PDF). Optional for platforms without document support. */
+  allowedDocumentTypes?: readonly string[];
+  maxDocumentBytes?: number;
   /**
    * How this platform accepts media:
    * - direct: binary upload (X, TikTok video)

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LinkedIn Studio · Relay Cloud</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #0d0f12; color: #f1f3f6; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    .wrap { max-width: 1380px; margin: 0 auto; padding: 26px; }
+    .top { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 22px; }
+    .brand { font-size: 22px; font-weight: 800; letter-spacing: -.04em; }
+    .muted { color: #9aa3ad; font-size: 13px; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 18px; align-items: start; }
+    .panel { background: #15181d; border: 1px solid #2b3038; border-radius: 16px; padding: 18px; }
+    .panel h2 { font-size: 18px; margin: 0 0 14px; }
+    label { display: block; font-size: 12px; color: #b6bdc6; margin: 10px 0 5px; }
+    input, textarea, select { width: 100%; box-sizing: border-box; background: #0d0f12; color: #f1f3f6; border: 1px solid #343b45; border-radius: 9px; padding: 9px 10px; font: inherit; font-size: 13px; }
+    textarea { resize: vertical; min-height: 84px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button { cursor: pointer; border: 0; border-radius: 999px; padding: 10px 15px; font: inherit; font-size: 13px; font-weight: 650; background: #d7f5e2; color: #08110b; }
+    button.secondary { background: #242a31; color: #e9edf1; border: 1px solid #3b434d; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+    .metric { background: #1c2026; border-radius: 11px; padding: 10px; }
+    .metric b { display: block; font-size: 20px; margin-top: 3px; }
+    .metric span { color: #9aa3ad; font-size: 11px; }
+    .pill { display: inline-block; border-radius: 999px; padding: 3px 8px; background: #242a31; color: #cbd3dc; font-size: 11px; margin: 2px 4px 2px 0; }
+    .error { color: #ff9e91; white-space: pre-wrap; font-size: 12px; }
+    .ok { color: #95e7b5; font-size: 12px; }
+    .list { max-height: 420px; overflow: auto; }
+    .item { border-top: 1px solid #2b3038; padding: 9px 0; font-size: 12px; }
+    .item strong { display: block; font-size: 12px; margin-bottom: 3px; }
+    .hidden { display: none !important; }
+    .plan { border: 1px solid #343b45; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+    .plan h3 { margin: 0 0 4px; font-size: 14px; }
+    .plan.active { border-color: #95e7b5; }
+    .score { font-size: 34px; font-weight: 800; }
+    .issue { border-left: 3px solid #e0b35a; padding: 5px 8px; margin: 6px 0; font-size: 12px; }
+    .issue.high { border-color: #ff9e91; }
+    .issue.low { border-color: #6ba3ff; }
+    .full { grid-column: 1 / -1; }
+    @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } .metrics { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="brand">Relay <span class="muted">/ LinkedIn Studio</span></div>
+      <p class="muted">Plan, write, publish and measure LinkedIn posts. Manual metrics until LinkedIn analytics access is approved; no invented numbers.</p>
+    </div>
+    <a class="muted" href="/">← Relay console</a>
+  </header>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>Studio settings</h2>
+      <form id="settingsForm">
+        <label for="niche">Niche / specialty</label><input id="niche" required placeholder="e.g. B2B automation for Malaysian SMEs" />
+        <label for="audience">Audience</label><input id="audience" required placeholder="e.g. founders and operations leads" />
+        <label for="offer">Offer</label><textarea id="offer" required placeholder="What do you help them do? Do not invent results."></textarea>
+        <div class="row">
+          <div><label for="tone">Tone</label><select id="tone"><option value="direct">Direct</option><option value="warm">Warm</option><option value="authoritative">Authoritative</option><option value="story">Story</option></select></div>
+          <div><label for="cadence">Posts / week</label><input id="cadence" type="number" min="1" max="7" value="3" /></div>
+        </div>
+        <label for="goals">Goals (comma separated)</label><input id="goals" placeholder="followers, inbound leads" />
+        <div class="actions"><button id="saveSettings" type="submit">Save settings</button></div>
+        <p id="settingsMsg" class="ok"></p>
+      </form>
+      <p class="muted" id="accountLine"></p>
+    </section>
+
+    <section class="panel">
+      <h2>LinkedIn workspace</h2>
+      <div id="planLine" class="muted"></div>
+      <div id="metrics" class="metrics"></div>
+      <div class="actions">
+        <button id="refreshBtn" type="button" class="secondary">Refresh</button>
+        <a class="muted" href="/accounts" style="align-self:center">Manage LinkedIn account</a>
+      </div>
+      <p id="loadError" class="error"></p>
+    </section>
+
+    <section class="panel full">
+      <h2>Create a LinkedIn post</h2>
+      <div class="grid" style="grid-template-columns: 1.2fr .8fr">
+        <div>
+          <label for="hook">Hook (first 1–2 lines)</label><textarea id="hook" placeholder="One specific idea. No generic AI intro."></textarea>
+          <label for="body">Body</label><textarea id="body" placeholder="Short paragraphs. One idea. Concrete examples."></textarea>
+          <label for="cta">CTA</label><input id="cta" placeholder="What should the reader do next?" />
+          <div class="row">
+            <div><label for="format">Format</label><select id="format"><option value="text">Text</option><option value="image">Image</option><option value="document">Document carousel (Pro)</option><option value="video">Video</option></select></div>
+            <div><label for="scheduleAt">Schedule at (optional)</label><input id="scheduleAt" type="datetime-local" /></div>
+          </div>
+          <label for="documentFile">PDF document (only for document format)</label><input id="documentFile" type="file" accept="application/pdf" />
+          <label for="mediaFile">Image or video (for image/video format)</label><input id="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" />
+          <label for="documentTitle">Document title</label><input id="documentTitle" placeholder="e.g. 5 ways to fix a leaky funnel" />
+          <div class="actions">
+            <button id="coachBtn" type="button" class="secondary">Coach my post</button>
+            <button id="publishBtn" type="button">Publish / schedule</button>
+          </div>
+          <p id="composeMsg" class="ok"></p>
+          <p id="composeError" class="error"></p>
+        </div>
+        <aside>
+          <h3 style="font-size:14px;margin:0 0 8px">Coach</h3>
+          <div id="coachScore" class="score">—</div>
+          <p id="coachNote" class="muted">Write a draft, then run the coach.</p>
+          <div id="coachIssues" class="list"></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Calendar / recent posts</h2>
+      <div id="calendar" class="list muted">Loading…</div>
+    </section>
+
+    <section class="panel">
+      <h2>Manual LinkedIn metrics</h2>
+      <p class="muted">LinkedIn member post analytics requires restricted access. Enter numbers from LinkedIn manually until an API source is connected.</p>
+      <form id="metricForm">
+        <label for="metricPostId">LinkedIn post ID</label><input id="metricPostId" required placeholder="urn:li:share:..." />
+        <div class="row"><div><label for="impressions">Impressions</label><input id="impressions" type="number" min="0" value="0" /></div><div><label for="reactions">Reactions</label><input id="reactions" type="number" min="0" value="0" /></div></div>
+        <div class="row"><div><label for="comments">Comments</label><input id="comments" type="number" min="0" value="0" /></div><div><label for="shares">Shares</label><input id="shares" type="number" min="0" value="0" /></div></div>
+        <label for="followers">Followers (current total)</label><input id="followers" type="number" min="0" value="0" />
+        <div class="actions"><button type="submit">Save metric</button></div>
+        <p id="metricMsg" class="ok"></p>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Weekly report</h2>
+      <div id="report" class="muted">Loading…</div>
+    </section>
+
+    <section class="panel full">
+      <h2>Plans</h2>
+      <p class="muted">Test pricing. Existing prepaid credit remains available for non-Studio posting.</p>
+      <div id="plans"></div>
+      <p id="planMsg" class="ok"></p>
+    </section>
+  </div>
+</div>
+<script src="/linkedin.js?v=20261213li1" defer></script>
+</body>
+</html>

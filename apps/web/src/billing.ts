@@ -15,6 +15,55 @@ export interface CheckoutSession {
   url: string;
 }
 
+export interface SubscriptionCheckoutInput {
+  customerId: string;
+  plan: string;
+  amountCents: number;
+  productName: string;
+  baseUrl: string;
+}
+
+/** Monthly LinkedIn Studio subscription. Stripe Checkout owns the recurring invoice. */
+export async function createSubscriptionCheckout(
+  config: StripeBillingConfig,
+  input: SubscriptionCheckoutInput,
+): Promise<CheckoutSession> {
+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+    throw new Error("Subscription amount must be a positive number of cents.");
+  }
+  const form = new URLSearchParams();
+  form.set("mode", "subscription");
+  form.set("client_reference_id", input.customerId);
+  form.set("success_url", config.successUrl);
+  form.set("cancel_url", config.cancelUrl);
+  form.set("line_items[0][quantity]", "1");
+  form.set("line_items[0][price_data][currency]", config.currency);
+  form.set("line_items[0][price_data][unit_amount]", String(input.amountCents));
+  form.set("line_items[0][price_data][recurring][interval]", "month");
+  form.set("line_items[0][price_data][product_data][name]", input.productName);
+  form.set("metadata[customer_id]", input.customerId);
+  form.set("metadata[plan]", input.plan);
+  form.set("metadata[kind]", "linkedin");
+  form.set("subscription_data[metadata][customer_id]", input.customerId);
+  form.set("subscription_data[metadata][plan]", input.plan);
+  form.set("subscription_data[metadata][kind]", "linkedin");
+  const response = await fetch(`${config.apiBase || "https://api.stripe.com"}/v1/checkout/sessions`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${config.secretKey}`,
+      "content-type": "application/x-www-form-urlencoded",
+      "idempotency-key": `linkedin-${input.customerId}-${input.plan}-${Math.floor(Date.now() / 60000)}`,
+    },
+    body: form,
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = (await response.json().catch(() => null)) as { id?: string; url?: string; error?: { message?: string } } | null;
+  if (!response.ok || !body?.id || !body.url) {
+    throw new Error(body?.error?.message || `Stripe subscription checkout failed (${response.status})`);
+  }
+  return { id: body.id, url: body.url };
+}
+
 /** Self-serve top-up plans. Amounts are milliUSD (9_900 = US$9.90). */
 export const TOPUP_PLANS = {
   starter: { amountMilli: 9_900, label: "Relay Cloud credit US$9.90 (one account per platform)" },

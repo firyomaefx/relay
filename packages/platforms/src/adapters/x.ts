@@ -425,8 +425,11 @@ export class XAdapter implements PlatformAdapter {
     ctx: AdapterContext,
     tokens: OAuthTokens,
     blob: MediaBlob,
-    kind: "image" | "video",
+    kind: "image" | "video" | "document",
   ): Promise<string> {
+    if (kind === "document") {
+      throw new RelayError("X does not support document uploads", "x_document_unsupported", undefined, 400);
+    }
     if (blob.buffer.length === 0) {
       throw new RelayError(`Cannot upload an empty ${kind} file to X`, "x_media_empty");
     }

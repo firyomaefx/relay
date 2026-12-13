@@ -14,10 +14,12 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   ".m4v": "video/x-m4v",
   ".mov": "video/quicktime",
   ".webm": "video/webm",
+  ".pdf": "application/pdf",
 };
 
 export const IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 export const VIDEO_MIME_TYPES = new Set(["video/mp4", "video/quicktime", "video/webm", "video/x-m4v"]);
+export const DOCUMENT_MIME_TYPES = new Set(["application/pdf"]);
 
 export function extensionOf(value: string): string {
   try {
@@ -42,14 +44,14 @@ export interface MediaInspection {
   src: string;
   size: number;
   mimeType?: string;
-  kind?: "image" | "video";
+  kind?: "image" | "video" | "document";
   error?: string;
 }
 
 export async function inspectMedia(item: MediaItem): Promise<MediaInspection> {
   if (item.url) {
     const mimeType = mimeTypeFromName(item.url);
-    const kind = mimeType ? (IMAGE_MIME_TYPES.has(mimeType) ? "image" : "video") : item.kind;
+    const kind = mimeType ? (IMAGE_MIME_TYPES.has(mimeType) ? "image" : DOCUMENT_MIME_TYPES.has(mimeType) ? "document" : "video") : item.kind;
     return { ok: true, src: item.url, size: 0, mimeType, kind };
   }
   if (!item.path) {
@@ -61,7 +63,7 @@ export async function inspectMedia(item: MediaItem): Promise<MediaInspection> {
     const info = await stat(resolved);
     if (!info.isFile()) return { ok: false, src: resolved, size: 0, error: `Not a file: ${resolved}` };
     const mimeType = mimeTypeFromName(resolved);
-    return { ok: true, src: resolved, size: info.size, mimeType, kind: mimeType ? (IMAGE_MIME_TYPES.has(mimeType) ? "image" : "video") : undefined };
+    return { ok: true, src: resolved, size: info.size, mimeType, kind: mimeType ? (IMAGE_MIME_TYPES.has(mimeType) ? "image" : DOCUMENT_MIME_TYPES.has(mimeType) ? "document" : "video") : undefined };
   } catch {
     return { ok: false, src: resolved, size: 0, error: `File not found: ${resolved}` };
   }
@@ -76,7 +78,7 @@ export async function readMediaBlob(item: MediaItem): Promise<MediaBlob> {
   }
   const resolved = resolveMediaPath(item);
   const buffer = await readFile(resolved);
-  const mimeType = mimeTypeFromName(resolved) ?? (item.kind === "video" ? "video/mp4" : "image/jpeg");
+  const mimeType = mimeTypeFromName(resolved) ?? (item.kind === "video" ? "video/mp4" : item.kind === "document" ? "application/pdf" : "image/jpeg");
   return { buffer, mimeType, filename: path.basename(resolved) };
 }
 

@@ -295,6 +295,23 @@ export async function validateDraft(
         });
       }
       const videos = part.media.filter((item) => item.kind === "video").length;
+      const documents = part.media.filter((item) => item.kind === "document").length;
+      if (documents > 1) {
+        addIssue({
+          platform,
+          part: index,
+          code: "too_many_documents",
+          message: `${limits.displayName} allows one document per post`,
+        });
+      }
+      if (documents > 0 && part.media.length > 1) {
+        addIssue({
+          platform,
+          part: index,
+          code: "document_cannot_mix",
+          message: `${limits.displayName} cannot mix a document with other media in the same post`,
+        });
+      }
       if (videos > limits.maxVideosPerPost) {
         addIssue({
           platform,
@@ -314,6 +331,15 @@ export async function validateDraft(
       totalMedia += part.media.length;
 
       for (const media of part.media) {
+        if (media.kind === "document" && (!limits.allowedDocumentTypes || limits.allowedDocumentTypes.length === 0)) {
+          addIssue({
+            platform,
+            part: index,
+            code: "document_unsupported",
+            message: `${limits.displayName} does not support document posts`,
+          });
+          continue;
+        }
         const inspection = await inspectMedia(media);
         if (!inspection.ok) {
           addIssue({ platform, part: index, code: "media_unreadable", message: inspection.error ?? "Media is not usable" });
@@ -329,7 +355,7 @@ export async function validateDraft(
           continue;
         }
         if (inspection.mimeType) {
-          const allowed = media.kind === "video" ? limits.allowedVideoTypes : limits.allowedImageTypes;
+          const allowed = media.kind === "video" ? limits.allowedVideoTypes : media.kind === "document" ? (limits.allowedDocumentTypes ?? []) : limits.allowedImageTypes;
           if (allowed.length > 0 && !allowed.includes(inspection.mimeType)) {
             addIssue({
               platform,
@@ -340,7 +366,7 @@ export async function validateDraft(
           }
         }
         if (inspection.size > 0) {
-          const limit = media.kind === "video" ? limits.maxVideoBytes : limits.maxImageBytes;
+          const limit = media.kind === "video" ? limits.maxVideoBytes : media.kind === "document" ? (limits.maxDocumentBytes ?? limits.maxImageBytes) : limits.maxImageBytes;
           if (inspection.size > limit) {
             addIssue({
               platform,
@@ -371,7 +397,7 @@ export async function validateDraft(
       addIssue({
         platform,
         code: "media_required",
-        message: `${limits.displayName} needs at least one image or video`,
+        message: `${limits.displayName} needs at least one image, video or document`,
       });
     }
 

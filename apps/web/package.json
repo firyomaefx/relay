@@ -24,6 +24,7 @@
     "@relay/connector": "0.1.0",
     "@relay/core": "0.1.0",
     "@relay/geo": "0.1.0",
+    "@relay/linkedin": "0.1.0",
     "@relay/platforms": "0.1.0",
     "aws4fetch": "^1.0.20"
   }

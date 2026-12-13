@@ -29,6 +29,9 @@ import { buildWaitlistCreatedPayload, loadWaitlistWebhookConfig, notifyWaitlistC
 import { asRecord, contentTypeFor, readJsonBody, readRawBody, redirect, resolveWithin, sendFile, sendJson, } from "./http.js";
 import { GeoRuntime } from "./geo-runtime.js";
 import { handleGeoApi } from "./geo-routes.js";
+import { LinkedInRuntime } from "./linkedin-runtime.js";
+import { handleLinkedInApi } from "./linkedin-routes.js";
+import { LinkedInStore, planByCode } from "@relay/linkedin";
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_MEDIA_JSON_BYTES = 90 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
@@ -232,7 +235,7 @@ const PUBLIC_PAGES = {
     "/status.html": "status.html",
 };
 // Only these file types are ever served publicly from the media folder.
-const PUBLIC_MEDIA_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov"]);
+const PUBLIC_MEDIA_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".pdf"]);
 const MEDIA_KINDS_BY_EXTENSION = {
     ".jpg": "image",
     ".jpeg": "image",
@@ -242,9 +245,24 @@ const MEDIA_KINDS_BY_EXTENSION = {
     ".m4v": "video",
     ".mov": "video",
     ".webm": "video",
+    ".pdf": "document",
 };
 const loginThrottle = new LoginThrottle();
 const mcpLinkThrottle = new LoginThrottle(20, 60 * 60 * 1000);
+function linkedInStoreForCustomer(deps, customerId) {
+    if (!deps.cloudAdmin || !customerId)
+        return null;
+    const customer = deps.cloudAdmin.store.getCustomer(customerId);
+    if (!customer)
+        return null;
+    const dataDir = deps.cloudAdmin.store.getCustomerData(customer.id)
+        ?? (customer.owner
+            ? deps.cloudAdmin.config.ownerDataDir
+            : path.join(deps.cloudAdmin.config.tenantDataRoot, customer.id));
+    if (deps.linkedin)
+        return deps.linkedin.forStore(dataDir);
+    return LinkedInStore.open(path.join(dataDir, "linkedin.sqlite"));
+}
 async function resolveRequestSession(req, deps, accessIdentity) {
     // Cloudflare Access already proved who the visitor is; treat it as the operator.
     if (accessIdentity)
@@ -497,6 +515,53 @@ async function handleRequest(req, res, deps) {
             throw new RelayError("Invalid Stripe payload.", "stripe_payload_invalid", undefined, 400);
         }
         const session = event.data?.object;
+        if ((event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") &&
+            session?.mode === "subscription" &&
+            session.metadata?.kind === "linkedin") {
+            const customerId = String(session.metadata.customer_id ?? "");
+            const plan = String(session.metadata.plan ?? "");
+            const store = linkedInStoreForCustomer(deps, customerId);
+            if (store && planByCode(plan)) {
+                store.setSubscription({
+                    plan: plan,
+                    status: "active",
+                    currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+                    providerSubscriptionId: session.subscription ?? null,
+                });
+            }
+            else {
+                deps.logger(`stripe webhook: LinkedIn subscription for unknown customer/plan ${customerId}/${plan}`);
+            }
+            sendJson(res, 200, { received: true });
+            return;
+        }
+        if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
+            const subscription = event.data?.object;
+            if (subscription?.metadata?.kind === "linkedin") {
+                const customerId = String(subscription.metadata.customer_id ?? "");
+                const plan = String(subscription.metadata.plan ?? "");
+                const store = linkedInStoreForCustomer(deps, customerId);
+                if (store && planByCode(plan)) {
+                    const status = event.type === "customer.subscription.deleted"
+                        ? "canceled"
+                        : subscription.status === "active"
+                            ? "active"
+                            : subscription.status === "past_due"
+                                ? "past_due"
+                                : "canceled";
+                    store.setSubscription({
+                        plan: plan,
+                        status,
+                        currentPeriodEnd: subscription.current_period_end
+                            ? new Date(subscription.current_period_end * 1000).toISOString()
+                            : null,
+                        providerSubscriptionId: subscription.id ?? null,
+                    });
+                }
+                sendJson(res, 200, { received: true });
+                return;
+            }
+        }
         const paidEvent = event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded";
         if (paidEvent && session?.id && session.payment_status === "paid") {
             const customerId = String(session.metadata?.customer_id ?? "");
@@ -1147,6 +1212,16 @@ async function handleRequest(req, res, deps) {
         redirect(res, pathname.startsWith("/admin") || isOwnerAdminPath(pathname) ? "/admin" : "/login");
         return;
     }
+    if (isGet && (pathname === "/linkedin" || pathname === "/linkedin.html")) {
+        if (!requestSession) {
+            redirect(res, "/login");
+            return;
+        }
+        const served = await sendFile(req, res, path.join(deps.publicDir, "linkedin.html"), { html: true });
+        if (!served)
+            throw new RelayError("The LinkedIn Studio page is missing", "console_assets_missing", undefined, 500);
+        return;
+    }
     if (isGet && (pathname === "/geo" || pathname === "/geo.html")) {
         if (!requestSession) {
             redirect(res, "/login");
@@ -1161,6 +1236,10 @@ async function handleRequest(req, res, deps) {
         return;
     }
     if (isGet && (pathname === "/" || pathname === "/index.html")) {
+        if (requestSession && pathname === "/" && /^(1|true|yes)$/i.test(process.env.RELAY_LINKEDIN_FOCUS?.trim() ?? "")) {
+            redirect(res, "/linkedin");
+            return;
+        }
         const served = await sendFile(req, res, path.join(deps.publicDir, "index.html"), { html: true });
         if (!served)
             throw new RelayError("The console UI is missing", "console_assets_missing", undefined, 500);
@@ -1235,6 +1314,20 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
     const billingCustomerId = operator
         ? deps.cloudAdmin?.store.ensureOwnerCustomer("Owner").id
         : session.customer.id;
+    if (segments[1] === "linkedin") {
+        if (!deps.linkedin) {
+            throw new RelayError("LinkedIn Studio is not available.", "linkedin_unavailable", undefined, 503);
+        }
+        await handleLinkedInApi(req, res, method, segments, {
+            relay,
+            session,
+            billing: deps.billing,
+            customerId: billingCustomerId ?? "local-owner",
+            publicBase: process.env.RELAY_PUBLIC_URL?.trim() || "https://relay.duitpoket.fun",
+            linkedin: deps.linkedin,
+        });
+        return;
+    }
     // REQ-001, REQ-022, REQ-023
     if (segments[1] === "connect" && segments[2] === "clients" && segments.length === 3) {
         if (method !== "GET")
@@ -1985,8 +2078,26 @@ async function handleCreatePost(req, res, relay, deps, session) {
     const body = asRecord(await readJsonBody(req, MAX_JSON_BYTES));
     const draftValue = Object.prototype.hasOwnProperty.call(body, "draft") ? body.draft : body;
     const draft = relay.parseDraftFromJson(draftValue);
+    if (draft.platforms.includes("linkedin")) {
+        const service = deps.linkedin?.forDataDir(relay.dataDir);
+        const entitlement = service?.getEntitlement();
+        const hasDocument = (draft.media ?? []).some((item) => item.kind === "document")
+            || (draft.thread ?? []).some((part) => (part.media ?? []).some((item) => item.kind === "document"));
+        if (hasDocument && !entitlement?.canUseDocument) {
+            throw new RelayError("LinkedIn document carousels require a Pro or Agency Studio plan.", "linkedin_plan_required", undefined, 402);
+        }
+        if (entitlement?.active && entitlement.postsUsed >= entitlement.postsLimit) {
+            throw new RelayError(`The ${entitlement.plan?.name ?? "LinkedIn"} plan includes ${entitlement.postsLimit} posts this month. Upgrade or use prepaid credit for another LinkedIn post.`, "linkedin_plan_limit", undefined, 402);
+        }
+    }
     const force = body.force === true;
     const result = await relay.createPost(draft, { force });
+    if (draft.platforms.includes("linkedin")) {
+        const service = deps.linkedin?.forDataDir(relay.dataDir);
+        const postId = result.jobId ?? result.recordId;
+        if (service && postId)
+            service.recordPost(postId, "text", draft.text ?? "");
+    }
     if (!result.scheduled && result.recordId) {
         settleConsoleBilling(await relay.history(5), deps.cloudAdmin, deps.pricing, session.kind === "customer" ? session.customer.id : undefined);
     }
@@ -2078,7 +2189,7 @@ async function handleMediaUpload(req, res, relay) {
     const extension = path.extname(baseName).toLowerCase();
     const kind = MEDIA_KINDS_BY_EXTENSION[extension];
     if (!kind) {
-        throw new RelayError(`Unsupported media type "${extension || "(none)"}". Use JPG, PNG, WebP, MP4, MOV or WebM.`, "media_type_unsupported", undefined, 400);
+        throw new RelayError(`Unsupported media type "${extension || "(none)"}". Use JPG, PNG, WebP, PDF, MP4, MOV or WebM.`, "media_type_unsupported", undefined, 400);
     }
     const stem = path.basename(baseName, extension).slice(0, 60) || "upload";
     const name = `${Date.now().toString(36)}-${randomBytes(5).toString("hex")}-${stem}${extension}`;
@@ -2474,6 +2585,7 @@ export async function startServer(options = {}) {
     }
     let relay = null;
     let geoRuntime = null;
+    let linkedinRuntime = null;
     let tenantManager;
     let tenantSchedulerTimer;
     try {
@@ -2487,6 +2599,13 @@ export async function startServer(options = {}) {
     catch (error) {
         logger(`GEO module disabled: ${errorMessage(error)}`);
         geoRuntime = null;
+    }
+    try {
+        linkedinRuntime = new LinkedInRuntime();
+    }
+    catch (error) {
+        logger(`LinkedIn Studio disabled: ${errorMessage(error)}`);
+        linkedinRuntime = null;
     }
     if (cloudAdmin) {
         tenantManager = new TenantManager({
@@ -2508,6 +2627,7 @@ export async function startServer(options = {}) {
         publicDir,
         cloudAdmin: cloudAdmin ?? undefined,
         geo: geoRuntime ?? undefined,
+        linkedin: linkedinRuntime ?? undefined,
         pricing,
         contactFile: path.join(path.resolve(dataDirOption), "contact-requests.ndjson"),
         billing: billing ?? undefined,
@@ -2572,6 +2692,10 @@ export async function startServer(options = {}) {
                     const activeGeo = geoRuntime;
                     geoRuntime = null;
                     activeGeo.close();
+                }
+                if (linkedinRuntime) {
+                    linkedinRuntime.close();
+                    linkedinRuntime = null;
                 }
                 if (cloudAdmin) {
                     const activeCloud = cloudAdmin;

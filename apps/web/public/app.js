@@ -3754,7 +3754,8 @@
     state.mcp = data.mcp ?? null;
     if (!state.seeded) {
       const connected = state.accounts.map((account) => account.platform).filter((platform) => availablePlatforms().includes(platform));
-      state.selected = new Set(connected.length ? [connected[0]] : ["x"]);
+      const preferred = connected.includes("linkedin") ? "linkedin" : connected[0] ?? availablePlatforms()[0] ?? "x";
+      state.selected = new Set(preferred ? [preferred] : ["x"]);
       state.seeded = true;
     }
   }

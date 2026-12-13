@@ -166,3 +166,33 @@ test("LinkedIn mock mode never calls live APIs", async () => {
   assert.equal(result.mock, true);
   assert.equal(calls.length, 0);
 });
+
+test("LinkedIn document post initializes, uploads and creates a document post", async () => {
+  const { ctx, calls } = makeContext((call) => {
+    if (call.url.includes("documents?action=initializeUpload")) {
+      return jsonResponse({ value: { uploadUrl: "https://upload.example/document", document: "urn:li:document:789" } });
+    }
+    if (call.url === "https://upload.example/document") return new Response("", { status: 201 });
+    if (call.url.includes("/rest/documents/urn")) return jsonResponse({ status: "AVAILABLE" });
+    if (call.url === "https://api.linkedin.com/rest/posts") {
+      return new Response("", { status: 201, headers: { "x-restli-id": "urn:li:share:doc" } });
+    }
+    return jsonResponse({});
+  }, {
+    readMedia: async () => ({ buffer: Buffer.from("%PDF-1.4"), mimeType: "application/pdf", filename: "deck.pdf" }),
+  });
+  const result = await new LinkedInAdapter().publish(ctx, {
+    account,
+    tokens: { accessToken: "token-1" },
+    post: {
+      platform: "linkedin",
+      parts: [{ text: "Document post", media: [{ kind: "document", path: "deck.pdf" }] }],
+      options: { linkedinDocumentTitle: "Growth deck" },
+    },
+  });
+  assert.equal(result.platformPostId, "urn:li:share:doc");
+  const post = calls.find((call) => call.url === "https://api.linkedin.com/rest/posts");
+  const body = JSON.parse(post.init.body);
+  assert.equal(body.content.media.id, "urn:li:document:789");
+  assert.equal(body.content.media.title, "Growth deck");
+});

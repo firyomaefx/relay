@@ -30,6 +30,7 @@ const USERINFO_URL = "https://api.linkedin.com/v2/userinfo";
 const POSTS_URL = "https://api.linkedin.com/rest/posts";
 const IMAGES_URL = "https://api.linkedin.com/rest/images";
 const VIDEOS_URL = "https://api.linkedin.com/rest/videos";
+const DOCUMENTS_URL = "https://api.linkedin.com/rest/documents";
 
 /** Pin a tested LinkedIn version; upgrade deliberately, never silently. */
 const API_VERSION = "202608";
@@ -115,10 +116,12 @@ export class LinkedInAdapter implements PlatformAdapter {
     requiresMedia: false,
     maxImageBytes: 20 * 1024 * 1024,
     maxVideoBytes: 500 * 1024 * 1024,
+    maxDocumentBytes: 100 * 1024 * 1024,
     allowedImageTypes: ["image/jpeg", "image/png", "image/gif"],
     allowedVideoTypes: ["video/mp4", "video/quicktime"],
+    allowedDocumentTypes: ["application/pdf"],
     mediaUpload: "direct",
-    notes: "One LinkedIn post per draft; text up to 3,000 characters and one image or one video. Company pages are a later phase.",
+    notes: "One LinkedIn post per draft; text up to 3,000 characters and one image, video or PDF document. Company pages are a later phase.",
   };
 
   isConfigured(ctx: AdapterContext): boolean {
@@ -202,7 +205,7 @@ export class LinkedInAdapter implements PlatformAdapter {
       throw new RelayError("LinkedIn supports one post per draft; split the thread into separate drafts.", "linkedin_thread_unsupported", undefined, 400);
     }
     if (part.media.length > 1) {
-      throw new RelayError("LinkedIn supports one image or one video per post.", "linkedin_media_limit", undefined, 400);
+      throw new RelayError("LinkedIn supports one image, one video or one PDF document per post.", "linkedin_media_limit", undefined, 400);
     }
 
     const author = personUrn(input.account);
@@ -211,7 +214,9 @@ export class LinkedInAdapter implements PlatformAdapter {
       const blob = await ctx.readMedia(part.media[0]);
       mediaUrn = part.media[0].kind === "video"
         ? await this.uploadVideo(ctx, input.tokens, author, blob)
-        : await this.uploadImage(ctx, input.tokens, author, blob);
+        : part.media[0].kind === "document"
+          ? await this.uploadDocument(ctx, input.tokens, author, blob)
+          : await this.uploadImage(ctx, input.tokens, author, blob);
     }
 
     const payload: Record<string, unknown> = {
@@ -225,7 +230,18 @@ export class LinkedInAdapter implements PlatformAdapter {
       },
       lifecycleState: "PUBLISHED",
       isReshareDisabledByAuthor: false,
-      ...(mediaUrn ? { content: { media: { id: mediaUrn } } } : {}),
+      ...(mediaUrn
+        ? {
+            content: {
+              media: {
+                id: mediaUrn,
+                ...(part.media[0]?.kind === "document" && input.post.options.linkedinDocumentTitle
+                  ? { title: input.post.options.linkedinDocumentTitle }
+                  : {}),
+              },
+            },
+          }
+        : {}),
     };
     const { headers } = await rawRequest(ctx, "LinkedIn create post", POSTS_URL, {
       method: "POST",
@@ -240,6 +256,43 @@ export class LinkedInAdapter implements PlatformAdapter {
       mock: false,
       details: { author, mediaUrn },
     };
+  }
+
+  private async uploadDocument(ctx: AdapterContext, tokens: OAuthTokens, owner: string, blob: MediaBlob): Promise<string> {
+    const initialize = await rawRequest(ctx, "LinkedIn document initialize", `${DOCUMENTS_URL}?action=initializeUpload`, {
+      method: "POST",
+      headers: linkedinHeaders(tokens.accessToken, { "Content-Type": "application/json" }),
+      body: JSON.stringify({ initializeUploadRequest: { owner } }),
+    });
+    const value = asObject(asObject(initialize.body)?.value) ?? {};
+    const uploadUrl = getString(value, "uploadUrl");
+    const document = getString(value, "document");
+    if (!uploadUrl || !document) {
+      throw new RelayError("LinkedIn document initialize response was incomplete", "linkedin_document_upload_failed", undefined, 502);
+    }
+    const upload = await ctx.fetch(uploadUrl, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${tokens.accessToken}`,
+        "Content-Type": blob.mimeType,
+      },
+      body: new Uint8Array(blob.buffer),
+    });
+    if (!upload.ok) {
+      throw new RelayError(`LinkedIn document upload failed with HTTP ${upload.status}`, "linkedin_document_upload_failed", undefined, 502);
+    }
+    for (let attempt = 0; attempt < VIDEO_POLL_LIMIT; attempt += 1) {
+      const { body } = await rawRequest(ctx, "LinkedIn document status", `${DOCUMENTS_URL}/${encodeURIComponent(document)}`, {
+        headers: linkedinHeaders(tokens.accessToken),
+      });
+      const status = (getString(asObject(body), "status") ?? "").toUpperCase();
+      if (status === "AVAILABLE" || status === "READY") return document;
+      if (status === "PROCESSING_FAILED" || status === "FAILED") {
+        throw new RelayError("LinkedIn document processing failed", "linkedin_document_processing_failed", body, 502);
+      }
+      await sleep(VIDEO_POLL_INTERVAL_MS);
+    }
+    throw new RelayError("LinkedIn document processing timed out", "linkedin_document_processing_timeout", undefined, 504);
   }
 
   private async uploadImage(ctx: AdapterContext, tokens: OAuthTokens, owner: string, blob: MediaBlob): Promise<string> {
