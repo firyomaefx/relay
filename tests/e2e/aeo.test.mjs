@@ -52,6 +52,16 @@ test("public site serves AEO discovery files and valid structured data", async (
     );
     assert.match(llms.text, /linkedin-consult/);
 
+    const consultRequest = await httpJson(server.baseUrl, "/api/contact", {
+      method: "POST",
+      body: {
+        name: "LinkedIn test",
+        email: "linkedin-test@example.com",
+        message: "Free 10-minute LinkedIn consultation request\nLinkedIn: https://www.linkedin.com/in/test\nPreferred time: weekday mornings\n\nWhat feels stuck:\nConsistency",
+      },
+    });
+    assert.equal(consultRequest.status, 201, requestSummary(consultRequest));
+
     const robots = await httpJson(server.baseUrl, "/robots.txt");
     assert.equal(robots.status, 200, requestSummary(robots));
     assert.match(robots.text, /User-agent: GPTBot/);
