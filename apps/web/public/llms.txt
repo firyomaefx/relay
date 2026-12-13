@@ -17,6 +17,10 @@
 - Billing currency: US dollars; RM figures are estimates at the displayed rate
 - AI is optional: manual scheduling works without ChatGPT or Claude
 
+## LinkedIn
+
+Relay Cloud helps Malaysian professionals and small teams plan, publish and measure LinkedIn posts. The offer includes a free 10-minute LinkedIn clarity consultation with the founder. Relay does not guarantee views or followers; LinkedIn does not publish a deterministic algorithm formula.
+
 ## Main pages
 
 - [Home](https://relay.duitpoket.fun/): product overview and how Relay works
@@ -24,6 +28,8 @@
 - [About](https://relay.duitpoket.fun/about): company and product background
 - [Developer docs](https://relay.duitpoket.fun/docs): MCP and HTTP API quickstart
 - [Contact](https://relay.duitpoket.fun/contact): agency, volume and access enquiries
+- [Free 10-minute LinkedIn consultation](https://relay.duitpoket.fun/linkedin-consult): a free call with the founder to look at one LinkedIn problem; no pitch
+- [Relay Cloud on LinkedIn](https://www.linkedin.com/company/relaycloud/): company page and public updates
 - [Privacy](https://relay.duitpoket.fun/privacy), [Terms](https://relay.duitpoket.fun/terms), [Refunds](https://relay.duitpoket.fun/refund)
 - [System status](https://relay.duitpoket.fun/status)
 

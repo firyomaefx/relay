@@ -20,6 +20,13 @@ LinkedIn-first workspace for planning, publishing and measuring posts.
 - **Profile audit:** checklist and draft headline/about based only on supplied settings.
 - **Plans:** Creator, Pro and Agency test plans with Stripe subscription checkout.
 
+## LinkedIn page and consultation
+
+- Public page: https://www.linkedin.com/company/relaycloud/
+- The page is positioned as a professional LinkedIn growth service: emotional founder-led copy, a free 10-minute consultation, and a direct link to `/linkedin-consult`.
+- Page copy and the four-week calendar live in `content/linkedin/relay-cloud-page-copy.md`.
+- The website carries the same entity facts and `Organization.sameAs` link so LinkedIn and answer engines see one consistent brand.
+
 ## LinkedIn API boundaries
 
 The current app has `openid`, `profile` and `w_member_social` for a personal profile.

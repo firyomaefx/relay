@@ -34,7 +34,23 @@ test("public site serves AEO discovery files and valid structured data", async (
     assert.equal(sitemap.status, 200, requestSummary(sitemap));
     assert.match(sitemap.text, /^<\?xml/);
     assert.match(sitemap.text, /relay\.duitpoket\.fun\/pricing/);
+    assert.match(sitemap.text, /linkedin-consult/);
     assert.match(sitemap.headers.get("content-type") ?? "", /xml/);
+
+    const consult = await httpJson(server.baseUrl, "/linkedin-consult");
+    assert.equal(consult.status, 200, requestSummary(consult));
+    assert.match(consult.text, /free 10-minute LinkedIn/i);
+    const consultBlocks = jsonLdBlocks(consult.text);
+    assert.ok(consultBlocks.some((block) => block["@type"] === "Service"));
+    assert.ok(consultBlocks.some((block) => block["@type"] === "FAQPage"));
+    assert.ok(
+      consultBlocks.some((block) =>
+        block["@graph"]?.some?.(
+          (entry) => entry["@type"] === "Organization" && Array.isArray(entry.sameAs) && entry.sameAs.includes("https://www.linkedin.com/company/relaycloud/"),
+        ),
+      ),
+    );
+    assert.match(llms.text, /linkedin-consult/);
 
     const robots = await httpJson(server.baseUrl, "/robots.txt");
     assert.equal(robots.status, 200, requestSummary(robots));

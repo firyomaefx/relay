@@ -284,6 +284,8 @@ const PUBLIC_PAGES: Record<string, string> = {
   "/home": "landing.html",
   "/about": "about.html",
   "/about.html": "about.html",
+  "/linkedin-consult": "linkedin-consult.html",
+  "/linkedin-consult.html": "linkedin-consult.html",
   "/docs": "docs.html",
   "/docs.html": "docs.html",
   "/terms": "terms.html",
