@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "projectName": "Relay One-Click MCP Connector",
+  "version": "1.0.0",
+  "generatedAt": "2026-11-08T02:39:23.1711033+08:00",
+  "scopeBaselineHash": "bc06a9fa5b4b019dc51934cf2289511829e36d7502d7c24242f922c4b9b2908b",
+  "requirementsTotal": 30,
+  "requirementsDelivered": 30,
+  "requirementsDeferredToIcebox": 0,
+  "workPackages": [
+    "WP-00",
+    "WP-01",
+    "WP-02",
+    "WP-03",
+    "WP-04",
+    "WP-05",
+    "WP-06",
+    "WP-07",
+    "WP-08",
+    "WP-09"
+  ],
+  "deliverables": [
+    {
+      "bytes": 91561984,
+      "sha256": "6C0C862B7F216775E5B247196586178CF5CEFDC0AFEFE8E959CFBEF56D0619A6",
+      "path": "apps/connector/dist/relay-connector.exe",
+      "name": "Connector executable",
+      "reqIds": [
+        "REQ-003",
+        "REQ-006",
+        "REQ-007",
+        "REQ-008",
+        "REQ-021",
+        "REQ-027"
+      ]
+    },
+    {
+      "bytes": 24221724,
+      "sha256": "47680F485F0FB230B07A228E6FCD2473FB7BE50E052C4CC824382937CF5ABB45",
+      "path": "apps/connector/dist/installer/RelayConnectorSetup.exe",
+      "name": "Windows installer",
+      "reqIds": [
+        "REQ-021",
+        "REQ-027"
+      ]
+    },
+    {
+      "bytes": 3276,
+      "sha256": "02DE345A13D19B74A778B9679CB8E8492A83FE776C663D2DA2D704A29247EA8F",
+      "path": "docs/connector.md",
+      "name": "Connector guide",
+      "reqIds": [
+        "REQ-028",
+        "REQ-029"
+      ]
+    },
+    {
+      "bytes": 2842,
+      "sha256": "16EE7A53083DA8B0C1EF6D92515D9954B6156635DD7DB2B618A14CD81D6E4A34",
+      "path": "docs/acceptance-wp09.md",
+      "name": "WP-09 acceptance record",
+      "reqIds": [
+        "REQ-025",
+        "REQ-026",
+        "REQ-028",
+        "REQ-029"
+      ]
+    },
+    {
+      "bytes": 2740,
+      "sha256": "82E1BA3869456B9FC54A62DB63B6D2CA8D927C10E411115012B65160A8008185",
+      "path": "pmp/artifacts/05-acceptance.md",
+      "name": "Project acceptance record",
+      "reqIds": [
+        "REQ-025",
+        "REQ-026",
+        "REQ-028",
+        "REQ-029"
+      ]
+    }
+  ],
+  "testSummary": {
+    "passed": 197,
+    "total": 197,
+    "skipped": 0,
+    "failed": 0
+  },
+  "tokenBudget": {
+    "planned": 150000,
+    "actual": 99000
+  },
+  "lessonsLearnedPath": "pmp/artifacts/05-lessons.md",
+  "handoverNotesPath": "pmp/artifacts/05-handover.md",
+  "exceptions": [
+    "Windows 11 not tested",
+    "no publicly trusted code-signing certificate",
+    "SEA --register-protocol helper Access denied on host"
+  ],
+  "status": "accepted-with-exceptions"
+}

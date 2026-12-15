@@ -1,0 +1,50 @@
+{
+  "projectName": "Relay One-Click MCP Connector",
+  "oneLinePurpose": "Let a Windows user connect Relay to installed MCP clients in one flow, with a verified result for every client.",
+  "requester": "Firdaus",
+  "projectType": "software",
+  "targetLLM": "deepseek-flash (DeepSeek Harness Lead); optional subagents for isolated review",
+  "deadline": "2026-11-20",
+  "tokenBudgetTotal": 150000,
+  "moneyBudgetTotal": 0,
+  "freeOrCheapOnly": true,
+  "mustHaveOutcomes": [
+    "One Connect Relay entry point replaces the eight-button catalog and never ends in a dead end.",
+    "Claude Desktop, Cursor and Claude Code connect automatically with one user approval and a verified MCP handshake.",
+    "Every other listed client (Codex, VS Code, DeepSeek Harness, Grok/Grokbot, ChatGPT, n8n, other CLI/Desktop) ends in a truthful Guided, Manual or Unsupported state.",
+    "Each connected client can complete an MCP initialize and tools/list call against Relay.",
+    "A clean Windows VM acceptance run proves cold-start connect, disconnect and reconnect without copied JSON."
+  ],
+  "explicitNonGoals": [
+    "macOS and Linux support in this release.",
+    "Automatically installing Claude Desktop, Cursor, ChatGPT, Grok or any third-party app.",
+    "Building a full Relay desktop chat app or replacing the existing Relay console.",
+    "Changing publishing, provider OAuth, billing or waitlist behavior.",
+    "Promising Auto for a client that has no stable local MCP install path.",
+    "Paid infrastructure, paid model calls or a paid code-signing certificate unless separately approved.",
+    "Any client or feature not traceable to a REQ-ID."
+  ],
+  "knownConstraints": [
+    "A browser cannot enumerate installed desktop apps or write their config files; a local Relay Connector is required.",
+    "Windows-first; custom protocol registration and installer behavior differ across Windows 10 and 11.",
+    "Each MCP client has a different config path, format and reload behavior; some have no local install surface.",
+    "Connect tokens must be one-time, short-lived and scoped; owner tokens must never appear in prompts or logs.",
+    "Code signing may be unavailable; unsigned builds carry a SmartScreen warning that must be documented.",
+    "Token budget is 150,000 with a 10-day target; execution stops for re-planning at 80% spent."
+  ],
+  "existingAssets": [
+    "Relay console at relay.duitpoket.fun with the current Accounts/MCP client grid.",
+    "Relay remote MCP endpoint at cloud-mcp.duitpoket.fun/mcp with per-customer connect tokens.",
+    "Existing connect token creation and owner admin console.",
+    "Node 24 and TypeScript ESM workspace; packages/core, packages/platforms, packages/cloud, apps/web, apps/mcp.",
+    "GCP production VM relay-prod and existing deployment scripts.",
+    "PMP-GOVERN and DMAIC/CAPA plugins installed in this workspace."
+  ],
+  "doneMeans": [
+    "On a clean Windows VM, one Connect click configures at least Claude Desktop and Cursor and shows Connected after a successful Relay MCP tools/list call.",
+    "Every client in the matrix has one of four terminal states; no Connect button returns the user to an unchanged screen.",
+    "Manual clients receive one client-specific prompt or config using a short-lived scoped token, not the owner token.",
+    "Disconnect removes Relay from the selected client and a reconnect works.",
+    "The clean-VM acceptance report contains zero open severity-1 or severity-2 defects."
+  ]
+}
