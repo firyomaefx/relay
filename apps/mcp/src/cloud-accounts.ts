@@ -31,7 +31,7 @@ export async function accountSummary(customer: Customer, relay: RelayService, le
   const statuses = await relay.platformStatuses();
   const platforms = Object.fromEntries(
     statuses.map(({ platform }) => {
-      const used = accounts.filter((account) => account.platform === platform).length;
+      const used = accounts.filter((account) => account.platform === platform && account.actorType !== "organization").length;
       return [platform, { used, limit: tier.perPlatform, remaining: Math.max(0, tier.perPlatform - used) }];
     }),
   ) as Record<PlatformId, { used: number; limit: number; remaining: number }>;
@@ -51,10 +51,10 @@ export async function prepareAccountConnect(
   relay: RelayService,
   ledger: CloudLedger,
   platform: PlatformId,
-  options: { accountId?: string; label?: string },
+  options: { accountId?: string; label?: string; actor?: "person" | "organization" },
 ): Promise<{ accountId: string }> {
   const summary = await accountSummary(customer, relay, ledger);
-  assertAccountCanConnect(summary.accounts, platform, options.accountId);
+  assertAccountCanConnect(summary.accounts, platform, options.accountId, options.actor);
   const existing = options.accountId
     ? summary.accounts.find((account) => account.id === options.accountId)
     : undefined;

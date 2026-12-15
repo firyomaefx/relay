@@ -12,3 +12,19 @@ test("single-account policy allows the first account and reconnect, rejects a se
   );
   assert.doesNotThrow(() => assertAccountCanConnect([{ platform: "x", id: "acct_1" }], "threads"));
 });
+
+test("a LinkedIn Page may coexist with one personal profile, but not a second Page", () => {
+  const member = { platform: "linkedin", id: "linkedin:member", actorType: "person" };
+  const page = { platform: "linkedin", id: "acct_page", actorType: "organization" };
+  assert.doesNotThrow(() => assertAccountCanConnect([member], "linkedin", undefined, "organization"));
+  assert.doesNotThrow(() => assertAccountCanConnect([page], "linkedin", undefined, "person"));
+  assert.doesNotThrow(() => assertAccountCanConnect([member, page], "linkedin", "acct_page", "organization"));
+  assert.throws(
+    () => assertAccountCanConnect([member], "linkedin", undefined, "person"),
+    (error) => error.code === "cloud_multi_account_pending",
+  );
+  assert.throws(
+    () => assertAccountCanConnect([member, page], "linkedin", undefined, "organization"),
+    (error) => error.code === "linkedin_page_already_connected",
+  );
+});

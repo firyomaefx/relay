@@ -22,6 +22,7 @@ import {
   getString,
   oauthTokensFrom,
   providerFetch,
+  scopesFrom,
 } from "./http.js";
 
 const AUTHORIZE_URL = "https://www.linkedin.com/oauth/v2/authorization";
@@ -131,7 +132,7 @@ export class LinkedInAdapter implements PlatformAdapter {
     allowedVideoTypes: ["video/mp4", "video/quicktime"],
     allowedDocumentTypes: ["application/pdf"],
     mediaUpload: "direct",
-    notes: "One LinkedIn post per draft; text up to 3,000 characters and one image, video or PDF document. Company pages are a later phase.",
+    notes: "One LinkedIn post per draft; text up to 3,000 characters and one image, video or PDF document. A personal profile and an approved Company Page use separate accounts and scopes.",
   };
 
   isConfigured(ctx: AdapterContext): boolean {
@@ -173,6 +174,19 @@ export class LinkedInAdapter implements PlatformAdapter {
       }),
     });
     const tokens = oauthTokensFrom(tokenBody, ctx.now());
+    const requestedScopes = req.actor === "organization" ? PAGE_SCOPES : SCOPES;
+    const grantedScopes = scopesFrom(tokenBody, []);
+    if (req.actor === "organization") {
+      const missing = ["r_organization_admin", "w_organization_social"].filter((scope) => !grantedScopes.includes(scope));
+      if (missing.length > 0) {
+        throw new RelayError(
+          "LinkedIn did not grant the organization permissions required to publish as a Page. Confirm that LinkedIn has approved Community Management API access for this app, then start the Page connection again.",
+          "linkedin_page_scope_missing",
+          { missing },
+          403,
+        );
+      }
+    }
     const profileBody = await providerFetch(ctx, "LinkedIn userinfo", USERINFO_URL, {
       headers: authHeaders(tokens.accessToken),
     });
@@ -188,8 +202,33 @@ export class LinkedInAdapter implements PlatformAdapter {
     };
     if (req.actor === "organization") {
       const organizations = await this.adminOrganizations(ctx, tokens);
-      const organization = organizations[0];
+      const configured = ctx.env.RELAY_LINKEDIN_ORGANIZATION_URN?.trim();
+      if (configured && !/^urn:li:organization:\d+$/.test(configured)) {
+        throw new RelayError(
+          "RELAY_LINKEDIN_ORGANIZATION_URN must be a LinkedIn organization URN such as urn:li:organization:123.",
+          "linkedin_page_target_invalid",
+          undefined,
+          500,
+        );
+      }
+      if (!configured && organizations.length > 1) {
+        throw new RelayError(
+          "This LinkedIn account administers more than one Page. Set RELAY_LINKEDIN_ORGANIZATION_URN to the organization URN Relay should connect.",
+          "linkedin_page_selection_required",
+          { organizations },
+          409,
+        );
+      }
+      const organization = configured ? organizations.find((urn) => urn === configured) : organizations[0];
       if (!organization) {
+        if (configured) {
+          throw new RelayError(
+            "The configured LinkedIn Page was not found among the Pages this account administers. Confirm the Page admin role and RELAY_LINKEDIN_ORGANIZATION_URN.",
+            "linkedin_page_not_admin",
+            undefined,
+            403,
+          );
+        }
         throw new RelayError(
           "No LinkedIn company page was found for this account. Confirm that you are a page admin and that the app has Community Management API access.",
           "linkedin_page_none",
@@ -221,7 +260,7 @@ export class LinkedInAdapter implements PlatformAdapter {
       return {
         profile,
         tokens,
-        scopes: [...PAGE_SCOPES],
+        scopes: grantedScopes.length > 0 ? grantedScopes : [...requestedScopes],
         accountMeta: {
           actorType: "organization",
           organizationUrn: organization,
@@ -229,7 +268,7 @@ export class LinkedInAdapter implements PlatformAdapter {
         },
       };
     }
-    return { profile, tokens, scopes: [...SCOPES] };
+    return { profile, tokens, scopes: grantedScopes.length > 0 ? grantedScopes : [...requestedScopes] };
   }
 
   private async adminOrganizations(ctx: AdapterContext, tokens: OAuthTokens): Promise<string[]> {

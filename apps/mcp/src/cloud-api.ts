@@ -149,7 +149,12 @@ export function createCloudApi(options: CloudApiOptions) {
         if (!credentials?.configured) {
           throw new RelayError(`Add ${platform} app credentials first.`, "cloud_credentials_missing", undefined, 400);
         }
-        const result = await relay.beginConnect(platform, { redirectBase: `${config.oauthBase}/cloud/oauth` });
+        const body = await readJson(req).catch(() => ({})) as Record<string, unknown>;
+        const actor = platform === "linkedin" && body.actor === "organization" ? "organization" : undefined;
+        const result = await relay.beginConnect(platform, {
+          redirectBase: `${config.oauthBase}/cloud/oauth`,
+          ...(actor ? { actor } : {}),
+        });
         if (result.mode === "connected") {
           await tenants.recordMappings(identity.customer, relay);
           sendJson(res, 200, { ok: true, platform, mode: "connected", account: result.account });
@@ -179,6 +184,5 @@ export function createCloudApi(options: CloudApiOptions) {
     }
   };
 }
-
 
 

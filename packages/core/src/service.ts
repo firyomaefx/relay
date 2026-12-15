@@ -804,6 +804,28 @@ export class RelayService {
     platform: PlatformId,
     options: { redirectBase?: string; accountId?: string; label?: string; actor?: "person" | "organization" } = {},
   ): Promise<BeginConnectResult> {
+    if (options.actor === "organization") {
+      if (platform !== "linkedin") {
+        throw new RelayError("Organization accounts are only supported for LinkedIn Pages", "organization_actor_unsupported", undefined, 400);
+      }
+      if (this.env.RELAY_LINKEDIN_PAGE !== "1") {
+        throw new RelayError(
+          "LinkedIn Page posting is waiting for LinkedIn Community Management API approval. Enable it only after LinkedIn authorizes the organization scopes.",
+          "linkedin_page_not_enabled",
+          undefined,
+          403,
+        );
+      }
+      await this.store.refresh();
+      const existingPage = this.store.read((db) =>
+        [db.accounts[platform]?.account, ...Object.values(db.extraAccounts ?? {}).map((entry) => entry.account)].some(
+          (account) => account?.platform === platform && account.actorType === "organization",
+        ),
+      );
+      if (existingPage) {
+        throw new RelayError("A LinkedIn Page is already connected. Disconnect it before connecting another Page.", "linkedin_page_already_connected", undefined, 409);
+      }
+    }
     const adapter = this.getAdapter(platform);
     const ctx = this.adapterContext();
     // Google OAuth web clients require a registered redirect URI. localhost is
@@ -829,7 +851,7 @@ export class RelayService {
         throw new RelayError(`${platform} adapter unexpectedly requested a redirect in simulated mode`, "adapter_state");
       }
       const account = await this.saveAccount(platform, result.profile, null, "mock", result.scopes, {
-        accountId: options.accountId,
+        accountId: options.accountId ?? (options.actor === "organization" ? `${platform}:organization:${result.profile.externalId}` : undefined),
         label: options.label,
         actor: options.actor,
       });
@@ -2695,7 +2717,5 @@ export class RelayService {
     await this.stopScheduler();
   }
 }
-
-
 
 

@@ -114,7 +114,7 @@ Relay loads the repo-root `.env` automatically. In production, use your service 
 | **TikTok** | ✅ | Views, likes, comments, shares | Content Posting API audit for public auto-post; `video.list` + app approval for analytics |
 | **YouTube** | ✅ | Views, likes, comments | YouTube Data API quota |
 | **Instagram** | ✅ | Views, reach, likes, comments | Professional account + insights scope |
-| **LinkedIn** | ✅ | — | LinkedIn app approval and Share on LinkedIn |
+| **LinkedIn** | ✅ personal profile; Company Pages with approved Community Management API | — | Personal needs Share on LinkedIn + OpenID; Pages need organization scopes and a Page admin |
 | **Telegram** | ✅ | — | BotFather bot token + a channel where the bot is administrator with Post messages |
 | **Facebook Pages** | ✅ own Page (Page token beta) | — | Page access token for your own Page; other people's Pages need a valid Facebook app + Meta App Review |
 | **Facebook personal profile** | Not available | — | Meta does not allow third-party apps to publish to personal timelines |
@@ -261,7 +261,7 @@ node tools/audit-live-links.mjs
 - **Facebook Page publishing uses a Page-token beta path for your own Page.** Paste a Page access token from Graph API Explorer in Accounts; customer/app-wide access still needs Meta Business Verification and App Review. **Facebook personal profiles cannot be posted to by third-party apps**, so that card is visible as Coming soon only.
 - **TikTok auto-post needs TikTok's Content Posting API audit.** Until approval, choose Draft to send the video to the TikTok inbox; Relay does not silently draft it. TikTok's API also cannot choose a song for video, so put the music in the video before uploading. A CML song picker requires separate TikTok Business API approval.
 - **Telegram needs a bot that is a channel administrator.** The bot token alone cannot identify a channel; Relay also asks for the channel `@username` or numeric `-100…` id. Telegram has no free post-view analytics, comments or native scheduling in Relay.
-- **Multi-account is not generally available yet.** The current release exposes one account per platform.
+- **Multi-account is not generally available yet.** The current release exposes one personal account per platform. One separate LinkedIn Company Page may be added alongside one personal LinkedIn profile when LinkedIn approves Community Management API access for the app.
 - **Full live end-to-end** depends on real credentials, approved apps and content.
 
 ---

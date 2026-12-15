@@ -23,6 +23,7 @@ export interface ToolContext {
     beforeConnect?: (platform: PlatformId, options: {
         accountId?: string;
         label?: string;
+        actor?: "person" | "organization";
     }) => Promise<{
         accountId?: string;
     } | void>;
