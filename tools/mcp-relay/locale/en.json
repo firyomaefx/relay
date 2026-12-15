@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Relay — social publishing MCP",
+    "description": "Runs this workspace's Relay MCP server over stdio so its posting, account and schedule tools are callable as mcp__relay__*, which is the sanctioned path for publishing to X, Threads, TikTok, YouTube and Instagram."
+  }
+}

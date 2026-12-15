@@ -1,0 +1,24 @@
+# Relay — the workspace's own social-publishing MCP server (stdio).
+#
+# Mirrors the known-good registration in C:\Users\User\.claude.json
+# (mcpServers.relay): node apps/mcp/dist/index.js --data-dir <repo>/.data
+# --console-url http://127.0.0.1:4317
+#
+# AGENTS.md requires Relay MCP tools for posting; this row is what makes them
+# callable from DeepSeek Harness.
+- insert:
+    - id: mcp-relay
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: relay
+        transport: stdio
+        command: 'C:\Program Files\nodejs\node.exe'
+        args:
+          - 'C:\Users\User\Documents\deepseek-harness\default-workspace\apps\mcp\dist\index.js'
+          - '--data-dir'
+          - 'C:\Users\User\Documents\deepseek-harness\default-workspace\.data'
+          - '--console-url'
+          - 'http://127.0.0.1:4317'
+        env: {}
+        toolCallTimeoutMs: 120000
+        failOnStartupError: false

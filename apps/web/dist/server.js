@@ -221,6 +221,8 @@ const PUBLIC_PAGES = {
     "/home": "landing.html",
     "/about": "about.html",
     "/about.html": "about.html",
+    "/linkedin-consult": "linkedin-consult.html",
+    "/linkedin-consult.html": "linkedin-consult.html",
     "/docs": "docs.html",
     "/docs.html": "docs.html",
     "/terms": "terms.html",
@@ -614,6 +616,19 @@ async function handleRequest(req, res, deps) {
             if (webhook) {
                 void fetch(webhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: `Relay contact request from ${name} <${email}>: ${message}` }), signal: AbortSignal.timeout(5000) })
                     .catch((error) => deps.logger(`contact webhook failed: ${errorMessage(error)}`));
+            }
+            const contactTo = parseEmailFrom(process.env.RELAY_CONTACT_EMAIL?.trim() ||
+                process.env.RELAY_BREVO_SENDER?.trim() ||
+                process.env.RELAY_EMAIL_FROM?.trim() ||
+                "").email;
+            if (contactTo && deps.cloudAdmin?.email?.apiKey) {
+                const safe = (value) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char] ?? char));
+                void sendEmail(deps.cloudAdmin.email, {
+                    to: contactTo,
+                    subject: `Relay contact request from ${name}`,
+                    text: `From: ${name} <${email}>\n\n${message}`,
+                    html: `<p><strong>From:</strong> ${safe(name)} &lt;${safe(email)}&gt;</p><pre style="white-space:pre-wrap;font:inherit">${safe(message)}</pre>`,
+                }).catch((error) => deps.logger(`contact email failed: ${errorMessage(error)}`));
             }
             sendJson(res, 201, { ok: true });
             return;
@@ -1557,7 +1572,12 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
             }
             sendJson(res, 200, {
                 role: session.kind,
-                settings: { ...settings, passwordProtected: deps.session.enabled, ...(operator ? {} : { dataDir: "" }) },
+                settings: {
+                    ...settings,
+                    passwordProtected: deps.session.enabled,
+                    linkedinPageEnabled: process.env.RELAY_LINKEDIN_PAGE === "1",
+                    ...(operator ? {} : { dataDir: "" }),
+                },
                 accounts,
                 queue,
                 ...(light ? {} : { history: historyWithCost(history, deps.pricing) }),
@@ -1820,8 +1840,19 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
         const redirectBase = typeof body.redirectBase === "string" && body.redirectBase.trim() ? body.redirectBase.trim() : undefined;
         const label = typeof body.label === "string" && body.label.trim() ? body.label.trim() : undefined;
         const requestedId = typeof body.accountId === "string" && body.accountId.trim() ? body.accountId.trim() : undefined;
+        const actor = platform === "linkedin" && body.actor === "organization" ? "organization" : undefined;
+        if (actor === "organization" && process.env.RELAY_LINKEDIN_PAGE !== "1") {
+            throw new RelayError("LinkedIn Page posting is waiting for LinkedIn Community Management API approval. The page connect will be enabled after LinkedIn authorizes the organization scopes.", "linkedin_page_not_enabled", undefined, 403);
+        }
         const accounts = await relay.accounts();
-        assertAccountCanConnect(accounts, platform, requestedId);
+        if (actor === "organization") {
+            if (accounts.some((account) => account.platform === "linkedin" && account.actorType === "organization")) {
+                throw new RelayError("A LinkedIn Page is already connected. Disconnect it before connecting another Page.", "linkedin_page_already_connected", undefined, 409);
+            }
+        }
+        else {
+            assertAccountCanConnect(accounts, platform, requestedId);
+        }
         const accountId = requestedId;
         if (platform === "telegram") {
             const token = typeof body.token === "string"
@@ -1885,6 +1916,7 @@ async function handleApi(req, res, method, segments, url, deps, session, relay) 
             ...(redirectBase ? { redirectBase } : {}),
             ...(label ? { label } : {}),
             ...(accountId ? { accountId } : {}),
+            ...(actor ? { actor } : {}),
         });
         if (result.mode === "redirect") {
             recordConnectEvent(deps, req, {

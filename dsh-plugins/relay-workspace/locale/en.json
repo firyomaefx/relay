@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Relay workspace",
+    "description": "Adds Relay to the DSH sidebar and opens your live Relay Cloud workspace inside DSH's native desktop browser tab. Sign in with your Relay account if prompted."
+  }
+}

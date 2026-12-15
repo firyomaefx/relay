@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Relay 工作区",
+    "description": "在 DSH 侧边栏添加 Relay 入口，并在 DSH 原生桌面浏览器标签页中打开你的 Relay Cloud 工作区。如提示登录，请使用你的 Relay 账号。"
+  }
+}

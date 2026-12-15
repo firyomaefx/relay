@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Relay — Link Index</title>
+<style>
+  @page { size: A4; margin: 11mm 12mm 14mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    color: #0e2a2a;
+    background: #ffffff;
+    font-size: 9pt;
+    line-height: 1.35;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page { page-break-after: always; position: relative; }
+  .page:last-child { page-break-after: auto; }
+
+  .hero {
+    background: #0a201d;
+    color: #ffffff;
+    border-radius: 5mm;
+    padding: 6.5mm 8mm 6mm;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero .kicker {
+    color: #35c08e;
+    font-size: 7.5pt;
+    letter-spacing: 1.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .hero h1 {
+    margin: 2.5mm 0 1.5mm;
+    font-size: 24pt;
+    line-height: 1.05;
+    letter-spacing: -0.5pt;
+  }
+  .hero p {
+    margin: 0;
+    color: #b9c9c3;
+    font-size: 8.5pt;
+    max-width: 135mm;
+  }
+  .hero .date {
+    position: absolute;
+    top: 9mm;
+    right: 9mm;
+    color: #8fa59e;
+    font-size: 7.5pt;
+    text-align: right;
+  }
+  .hero .ring {
+    position: absolute;
+    width: 54mm;
+    height: 54mm;
+    border: 0.35mm solid #1e4a40;
+    border-radius: 50%;
+    right: -14mm;
+    bottom: -30mm;
+  }
+
+  .section { margin-top: 4.5mm; }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 0.3mm solid #d9e2dd;
+    padding-bottom: 1.2mm;
+    margin-bottom: 1.2mm;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 11pt;
+    color: #0e2a2a;
+    letter-spacing: 0.2pt;
+  }
+  .section-head .tag {
+    color: #35c08e;
+    font-size: 6.8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.2pt;
+  }
+
+  .row {
+    display: flex;
+    gap: 4mm;
+    padding: 1.45mm 0 1.3mm;
+    border-bottom: 0.2mm solid #edf1ee;
+    page-break-inside: avoid;
+  }
+  .row:last-child { border-bottom: 0; }
+  .who { width: 45mm; flex-shrink: 0; }
+  .who .name {
+    font-weight: 700;
+    font-size: 8.2pt;
+    color: #0e2a2a;
+  }
+  .who .why {
+    font-size: 6.8pt;
+    color: #687973;
+    margin-top: 0.4mm;
+    line-height: 1.3;
+  }
+  .link { flex: 1; min-width: 0; }
+  .link a {
+    color: #11624f;
+    text-decoration: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 7.3pt;
+    word-break: break-all;
+  }
+  .link .note {
+    font-size: 6.5pt;
+    color: #81918b;
+    margin-top: 0.4mm;
+  }
+
+  .foot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-top: 0.25mm solid #d9e2dd;
+    padding-top: 1.6mm;
+    color: #81918b;
+    font-size: 6.8pt;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .callout {
+    background: #e8f6f0;
+    border-left: 1mm solid #35c08e;
+    border-radius: 1.5mm;
+    padding: 3mm 3.5mm;
+    margin-top: 3.5mm;
+    font-size: 7.8pt;
+    color: #345149;
+  }
+  .callout b { color: #0e2a2a; }
+  .callout p { margin: 0 0 1.5mm; }
+  .callout p:last-child { margin-bottom: 0; }
+
+  .mini {
+    display: flex;
+    gap: 3mm;
+    margin-top: 2.5mm;
+  }
+  .mini .box {
+    flex: 1;
+    border: 0.25mm solid #d9e2dd;
+    border-radius: 2mm;
+    padding: 2.4mm;
+    background: #fafbf9;
+  }
+  .mini .box .k {
+    font-size: 6.6pt;
+    color: #35c08e;
+    font-weight: 700;
+    letter-spacing: 0.8pt;
+    text-transform: uppercase;
+  }
+  .mini .box .v {
+    font-size: 7.8pt;
+    font-weight: 700;
+    margin-top: 0.7mm;
+  }
+  .mini .box .d {
+    font-size: 7pt;
+    color: #687973;
+    margin-top: 0.7mm;
+  }
+
+  a { color: #11624f; }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <div class="hero">
+    <div class="kicker">Relay · Link Index</div>
+    <h1>All the links,<br>one page.</h1>
+    <p>Run the product, check email, approve customers, and manage the infrastructure from one reference sheet.</p>
+    <div class="date">6 November 2026<br>Relay Cloud</div>
+    <div class="ring"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><h2>Public &amp; customer</h2><span class="tag">01</span></div>
+
+    <div class="row">
+      <div class="who"><div class="name">Relay console</div><div class="why">Main product entry point.</div></div>
+      <div class="link"><a href="https://relay.duitpoket.fun">https://relay.duitpoket.fun</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Waitlist</div><div class="why">Public first-100 signup form.</div></div>
+      <div class="link"><a href="https://relay.duitpoket.fun/waitlist">https://relay.duitpoket.fun/waitlist</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Pricing</div><div class="why">Prepaid, per-successful-post plans.</div></div>
+      <div class="link"><a href="https://relay.duitpoket.fun/pricing">https://relay.duitpoket.fun/pricing</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Contact</div><div class="why">Customer and agency enquiries.</div></div>
+      <div class="link"><a href="https://relay.duitpoket.fun/contact">https://relay.duitpoket.fun/contact</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Connect guide</div><div class="why">MCP setup for Claude, Cursor, Grok.</div></div>
+      <div class="link"><a href="https://relay.duitpoket.fun/connect">https://relay.duitpoket.fun/connect</a><div class="note">Customer-specific link adds <b>?token=…</b>. Treat it like a password.</div></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Cloud MCP</div><div class="why">Remote MCP endpoint for AI clients.</div></div>
+      <div class="link"><a href="https://cloud-mcp.duitpoket.fun/mcp">https://cloud-mcp.duitpoket.fun/mcp</a><div class="note">Returns 401 in a browser by design. Use an MCP client with a private token.</div></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">MCP health</div><div class="why">Check that the cloud MCP is alive.</div></div>
+      <div class="link"><a href="https://cloud-mcp.duitpoket.fun/health">https://cloud-mcp.duitpoket.fun/health</a></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><h2>Admin &amp; APIs</h2><span class="tag">02</span></div>
+
+    <div class="row">
+      <div class="who"><div class="name">Admin console</div><div class="why">Waitlist approvals, customers, top-ups, invite links.</div></div>
+      <div class="link"><a href="https://relay.duitpoket.fun/cloud-admin.html">https://relay.duitpoket.fun/cloud-admin.html</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Console login</div><div class="why">Operator sign-in for the Relay console.</div></div>
+      <div class="link"><a href="https://relay.duitpoket.fun/login">https://relay.duitpoket.fun/login</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Web health</div><div class="why">Service, Stripe and email configuration.</div></div>
+      <div class="link"><a href="https://relay.duitpoket.fun/api/health">https://relay.duitpoket.fun/api/health</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Waitlist status</div><div class="why">Open/closed, accepted count, remaining places.</div></div>
+      <div class="link"><a href="https://relay.duitpoket.fun/api/waitlist">https://relay.duitpoket.fun/api/waitlist</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Admin waitlist API</div><div class="why">Pending list and approve/reject actions.</div></div>
+      <div class="link"><a href="https://relay.duitpoket.fun/api/cloud/admin/waitlist">https://relay.duitpoket.fun/api/cloud/admin/waitlist</a><div class="note">Admin session required.</div></div>
+    </div>
+  </div>
+
+  <div class="foot"><span>Relay · link index</span><span>Page 1 / 2</span></div>
+</div>
+
+<div class="page">
+  <div class="section" style="margin-top:0">
+    <div class="section-head"><h2>Email &amp; DNS</h2><span class="tag">03</span></div>
+
+    <div class="row">
+      <div class="who"><div class="name">Resend domain</div><div class="why">Verification and DNS records for relay.duitpoket.fun.</div></div>
+      <div class="link"><a href="https://resend.com/domains/6ee12c2e-286a-4925-ac98-4eeced7772e0">https://resend.com/domains/6ee12c2e-286a-4925-ac98-4eeced7772e0</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Resend emails</div><div class="why">Outgoing log: delivered, bounced, complained.</div></div>
+      <div class="link"><a href="https://resend.com/emails">https://resend.com/emails</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Resend API keys</div><div class="why">Production sender credentials.</div></div>
+      <div class="link"><a href="https://resend.com/api-keys">https://resend.com/api-keys</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Gmail inbox</div><div class="why">Receives everything sent to hello@relay.duitpoket.fun.</div></div>
+      <div class="link"><a href="https://mail.google.com">https://mail.google.com</a><div class="note">Forwarding only. There is no password or login for hello@ itself.</div></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Email Routing rules</div><div class="why">hello@ → Gmail forwarding rule.</div></div>
+      <div class="link"><a href="https://dash.cloudflare.com/34e60dd0757bb4d3e17625faa78f715d/duitpoket.fun/email/routing/routing-rules">https://dash.cloudflare.com/34e60dd0757bb4d3e17625faa78f715d/duitpoket.fun/email/routing/routing-rules</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Destination addresses</div><div class="why">Verified Gmail target for forwarding.</div></div>
+      <div class="link"><a href="https://dash.cloudflare.com/34e60dd0757bb4d3e17625faa78f715d/duitpoket.fun/email/routing/destination-addresses">https://dash.cloudflare.com/34e60dd0757bb4d3e17625faa78f715d/duitpoket.fun/email/routing/destination-addresses</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Email Routing overview</div><div class="why">Routing status and activity log.</div></div>
+      <div class="link"><a href="https://dash.cloudflare.com/34e60dd0757bb4d3e17625faa78f715d/duitpoket.fun/email/routing/overview">https://dash.cloudflare.com/34e60dd0757bb4d3e17625faa78f715d/duitpoket.fun/email/routing/overview</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Cloudflare DNS</div><div class="why">MX, SPF, DKIM and domain records.</div></div>
+      <div class="link"><a href="https://dash.cloudflare.com/34e60dd0757bb4d3e17625faa78f715d/duitpoket.fun/dns/records">https://dash.cloudflare.com/34e60dd0757bb4d3e17625faa78f715d/duitpoket.fun/dns/records</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Zoho Mail</div><div class="why">Root-domain mailbox: founder@duitpoket.fun.</div></div>
+      <div class="link"><a href="https://mail.zoho.com">https://mail.zoho.com</a> · <a href="https://mailadmin.zoho.com">https://mailadmin.zoho.com</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Hostinger</div><div class="why">Hosting panel and webmail.</div></div>
+      <div class="link"><a href="https://hpanel.hostinger.com">https://hpanel.hostinger.com</a> · <a href="https://mail.hostinger.com">https://mail.hostinger.com</a></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><h2>Payments &amp; infrastructure</h2><span class="tag">04</span></div>
+
+    <div class="row">
+      <div class="who"><div class="name">Stripe</div><div class="why">Payments, checkout sessions, top-ups.</div></div>
+      <div class="link"><a href="https://dashboard.stripe.com">https://dashboard.stripe.com</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">GCP production VM</div><div class="why">relay-prod, asia-southeast1-a.</div></div>
+      <div class="link"><a href="https://console.cloud.google.com/compute/instances?project=project-a22a835c-d44d-426a-86d">https://console.cloud.google.com/compute/instances?project=project-a22a835c-d44d-426a-86d</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">GCP logs</div><div class="why">Production logs and errors.</div></div>
+      <div class="link"><a href="https://console.cloud.google.com/logs?project=project-a22a835c-d44d-426a-86d">https://console.cloud.google.com/logs?project=project-a22a835c-d44d-426a-86d</a></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><h2>Cradle / CIP Spark</h2><span class="tag">05</span></div>
+
+    <div class="row">
+      <div class="who"><div class="name">CIP Spark page</div><div class="why">Official programme criteria and funding.</div></div>
+      <div class="link"><a href="https://cradle.com.my/cip-spark/">https://cradle.com.my/cip-spark/</a></div>
+    </div>
+    <div class="row">
+      <div class="who"><div class="name">Cradle GMS</div><div class="why">Grant management system and application.</div></div>
+      <div class="link"><a href="https://gms.cradle.com.my/">https://gms.cradle.com.my/</a></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p><b>Private links — handle carefully.</b></p>
+    <p>The <b>owner MCP URL</b> and each customer’s <b>/connect?token=…</b> link act as passwords. The owner link can approve waitlist requests; a customer link can act as that customer.</p>
+    <p>Do not put the owner token in this PDF or in a public document. Generate a fresh owner link from <b>Admin → select Owner → Create MCP connect link</b>. Regenerate if it leaks.</p>
+  </div>
+
+  <div class="mini">
+    <div class="box"><div class="k">Sender</div><div class="v">hello@relay.duitpoket.fun</div><div class="d">Outbound through Resend.</div></div>
+    <div class="box"><div class="k">Receives at</div><div class="v">firyomaefx@gmail.com</div><div class="d">Cloudflare forwarding.</div></div>
+    <div class="box"><div class="k">Domain</div><div class="v">relay.duitpoket.fun</div><div class="d">Verified with Resend.</div></div>
+  </div>
+
+  <div class="foot"><span>Relay · link index</span><span>Page 2 / 2</span></div>
+</div>
+
+</body>
+</html>
