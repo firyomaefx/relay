@@ -125,7 +125,7 @@ test("automatic mail, spam and own addresses never get an answer", async () => {
   }
 });
 
-test("registration needs an inbound domain and replaces the webhook when it changes", async () => {
+test("registration needs an inbound domain and updates the webhook when it changes", async () => {
   await setup(async ({ engine, calls }) => {
     const result = await engine.registerBrevoInboundWebhook();
     assert.equal(result.ok, false);
@@ -139,13 +139,13 @@ test("registration needs an inbound domain and replaces the webhook when it chan
       db.emailProgram.inboundDomain = "example.test";
     });
     assert.equal((await engine.registerBrevoInboundWebhook()).ok, true);
-    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["POST /webhooks", "DELETE /webhooks/42"]);
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["PUT /webhooks/42"]);
     assert.equal(calls[0].body.domain, "reply.example.test");
-    assert.deepEqual(store.read((db) => db.emailProgram.brevoWebhookIds), [77]);
+    assert.deepEqual(store.read((db) => db.emailProgram.brevoWebhookIds), [42]);
 
     assert.match((await engine.registerBrevoInboundWebhook()).detail, /already registered/i);
-    assert.equal(calls.length, 2);
-  });
+    assert.equal(calls.length, 1);
+  }, { respond: () => [204] });
 });
 
 test("a failed registration keeps the old webhook", async () => {
@@ -154,8 +154,23 @@ test("a failed registration keeps the old webhook", async () => {
       db.emailProgram.brevoWebhookIds = [42];
       db.emailProgram.inboundDomain = "example.test";
     });
-    assert.equal((await engine.registerBrevoInboundWebhook()).ok, false);
+    const result = await engine.registerBrevoInboundWebhook();
+    assert.equal(result.ok, false);
+    assert.match(result.detail, /domain not verified/);
     assert.equal(calls.length, 1);
     assert.deepEqual(store.read((db) => db.emailProgram.brevoWebhookIds), [42]);
   }, { respond: () => [400, { message: "domain not verified" }] });
+});
+
+test("a webhook deleted in Brevo is created again", async () => {
+  await setup(async ({ engine, store, calls }) => {
+    await store.mutate((db) => {
+      db.emailProgram.brevoWebhookIds = [42];
+      db.emailProgram.inboundDomain = "example.test";
+    });
+    assert.equal((await engine.registerBrevoInboundWebhook()).ok, true);
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["PUT /webhooks/42", "POST /webhooks"]);
+    assert.equal(calls[1].body.type, "inbound");
+    assert.deepEqual(store.read((db) => db.emailProgram.brevoWebhookIds), [77]);
+  }, { respond: (call) => (call.method === "PUT" ? [404, { code: "document_not_found" }] : [201, { id: 77 }]) });
 });
