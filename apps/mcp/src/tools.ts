@@ -182,6 +182,10 @@ const connectInputSchema = z.object({
   ),
   account_id: z.string().min(1).optional().describe("Optional existing account id for reconnect. One account per platform is included today; multi-account is coming soon."),
   label: z.string().min(1).max(60).optional().describe("Optional visible label, e.g. Agency X."),
+  actor: z
+    .enum(["person", "organization"])
+    .optional()
+    .describe('LinkedIn only: use "organization" to connect a Company Page as its own account alongside the personal profile. Requires Community Management API approval and Page admin rights.'),
   api_key: z
     .string()
     .min(8)
@@ -338,7 +342,10 @@ export interface ToolContext {
   /** Cloud-only: check if a quote can be published with current wallet. */
   checkEligibility?: (draft: PostDraft) => { eligible: boolean; reason?: string; paidRequired: number; available: number; freeRemaining: number } | null;
   /** Cloud-only: enforce account tier/limit before OAuth. */
-  beforeConnect?: (platform: PlatformId, options: { accountId?: string; label?: string }) => Promise<{ accountId?: string } | void>;
+  beforeConnect?: (
+    platform: PlatformId,
+    options: { accountId?: string; label?: string; actor?: "person" | "organization" },
+  ) => Promise<{ accountId?: string } | void>;
 }
 
 function safeQuote(context: ToolContext, draft: PostDraft): unknown {
@@ -517,7 +524,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         if (accounts.length === 0) lines.push("No accounts are connected yet.");
         for (const account of accounts) {
           lines.push(
-            `- ${platformLabel(account.platform)} · ${account.label || account.handle} · @${account.handle}` +
+            `- ${platformLabel(account.platform)}${account.actorType === "organization" ? " Page" : ""} · ${account.label || account.handle} · @${account.handle}` +
               `${account.primaryForPlatform ? " · primary" : ""} · ${account.mode} · id ${account.id}`,
           );
         }
@@ -549,13 +556,25 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: "Connect a platform account",
       description:
-        "Connect a platform account. OAuth platforms return a sign-in link; Telegram connects directly with bot_token and channel; Brevo connects with api_key; Facebook Pages can connect with page_id and page_token for an app admin's own Page. After approval, call relay_accounts to confirm.",
+        'Connect a platform account. OAuth platforms return a sign-in link; Telegram connects directly with bot_token and channel; Brevo connects with api_key; Facebook Pages can connect with page_id and page_token for an app admin\'s own Page. For LinkedIn Company Pages pass actor "organization" (requires Community Management API approval and Page admin rights); it is stored separately from the personal profile. After approval, call relay_accounts to confirm.',
       inputSchema: connectInputSchema.shape,
       annotations: { destructiveHint: false, openWorldHint: true },
     },
     async (args) =>
       safely(async () => {
-        const gate = await context.beforeConnect?.(args.platform, { accountId: args.account_id, label: args.label });
+        if (args.actor && args.platform !== "linkedin") {
+          return errorResult("Only LinkedIn supports the actor option.", "Use actor only with platform linkedin; omit it for other platforms.");
+        }
+        if (args.platform === "linkedin" && args.actor === "organization") {
+          if (args.api_key || args.bot_token || args.channel || args.page_id || args.page_token) {
+            return errorResult("LinkedIn Page connection uses OAuth only.", "Omit the other platform credential fields and call relay_connect with platform linkedin and actor organization.");
+          }
+        }
+        const gate = await context.beforeConnect?.(args.platform, {
+          accountId: args.account_id,
+          label: args.label,
+          ...(args.actor ? { actor: args.actor } : {}),
+        });
         const accountId = args.account_id ?? gate?.accountId;
         if (args.platform === "telegram") {
           if (!args.bot_token || !args.channel) {
@@ -623,6 +642,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         const result = await relay.beginConnect(args.platform, {
           ...(accountId ? { accountId } : {}),
           ...(args.label ? { label: args.label } : {}),
+          ...(args.actor ? { actor: args.actor } : {}),
         });
         if (result.mode === "connected") {
           const account = result.account;
@@ -1504,9 +1524,6 @@ function buildClientConfig(entryPath: string, dataDir: string, consoleUrl: strin
     },
   };
 }
-
-
-
 
 
 

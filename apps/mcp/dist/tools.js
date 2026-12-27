@@ -139,6 +139,10 @@ const connectInputSchema = z.object({
     platform: platformEnum.describe('Platform to connect: "x", "threads", "tiktok", "youtube", "instagram", "linkedin", "telegram", "brevo", or "facebook" (when the Facebook Pages flag is enabled).'),
     account_id: z.string().min(1).optional().describe("Optional existing account id for reconnect. One account per platform is included today; multi-account is coming soon."),
     label: z.string().min(1).max(60).optional().describe("Optional visible label, e.g. Agency X."),
+    actor: z
+        .enum(["person", "organization"])
+        .optional()
+        .describe('LinkedIn only: use "organization" to connect a Company Page as its own account alongside the personal profile. Requires Community Management API approval and Page admin rights.'),
     api_key: z
         .string()
         .min(8)
@@ -409,7 +413,7 @@ export function registerTools(server, context) {
         if (accounts.length === 0)
             lines.push("No accounts are connected yet.");
         for (const account of accounts) {
-            lines.push(`- ${platformLabel(account.platform)} · ${account.label || account.handle} · @${account.handle}` +
+            lines.push(`- ${platformLabel(account.platform)}${account.actorType === "organization" ? " Page" : ""} · ${account.label || account.handle} · @${account.handle}` +
                 `${account.primaryForPlatform ? " · primary" : ""} · ${account.mode} · id ${account.id}`);
         }
         lines.push("");
@@ -435,11 +439,23 @@ export function registerTools(server, context) {
     }, HINTS.service));
     server.registerTool("relay_connect", {
         title: "Connect a platform account",
-        description: "Connect a platform account. OAuth platforms return a sign-in link; Telegram connects directly with bot_token and channel; Brevo connects with api_key; Facebook Pages can connect with page_id and page_token for an app admin's own Page. After approval, call relay_accounts to confirm.",
+        description: 'Connect a platform account. OAuth platforms return a sign-in link; Telegram connects directly with bot_token and channel; Brevo connects with api_key; Facebook Pages can connect with page_id and page_token for an app admin\'s own Page. For LinkedIn Company Pages pass actor "organization" (requires Community Management API approval and Page admin rights); it is stored separately from the personal profile. After approval, call relay_accounts to confirm.',
         inputSchema: connectInputSchema.shape,
         annotations: { destructiveHint: false, openWorldHint: true },
     }, async (args) => safely(async () => {
-        const gate = await context.beforeConnect?.(args.platform, { accountId: args.account_id, label: args.label });
+        if (args.actor && args.platform !== "linkedin") {
+            return errorResult("Only LinkedIn supports the actor option.", "Use actor only with platform linkedin; omit it for other platforms.");
+        }
+        if (args.platform === "linkedin" && args.actor === "organization") {
+            if (args.api_key || args.bot_token || args.channel || args.page_id || args.page_token) {
+                return errorResult("LinkedIn Page connection uses OAuth only.", "Omit the other platform credential fields and call relay_connect with platform linkedin and actor organization.");
+            }
+        }
+        const gate = await context.beforeConnect?.(args.platform, {
+            accountId: args.account_id,
+            label: args.label,
+            ...(args.actor ? { actor: args.actor } : {}),
+        });
         const accountId = args.account_id ?? gate?.accountId;
         if (args.platform === "telegram") {
             if (!args.bot_token || !args.channel) {
@@ -492,6 +508,7 @@ export function registerTools(server, context) {
         const result = await relay.beginConnect(args.platform, {
             ...(accountId ? { accountId } : {}),
             ...(args.label ? { label: args.label } : {}),
+            ...(args.actor ? { actor: args.actor } : {}),
         });
         if (result.mode === "connected") {
             const account = result.account;

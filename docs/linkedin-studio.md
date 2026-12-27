@@ -29,10 +29,12 @@ LinkedIn-first workspace for planning, publishing and measuring posts.
 
 ## LinkedIn API boundaries
 
-The current app has `openid`, `profile` and `w_member_social` for a personal profile.
+An app approved for Share on LinkedIn and Sign In with LinkedIn using OpenID Connect has `openid`, `profile` and `w_member_social` for a personal profile. The grant is read from LinkedIn's token response; Relay requests organization scopes only when connecting a Page.
 
 - **LinkedIn Page posting** is a separate account in Accounts. It needs LinkedIn Community Management API access, `r_organization_admin`, `r_organization_social` and `w_organization_social`, plus a page-admin role. The page is selected at OAuth time and publishes with `urn:li:organization:<id>`. It does not replace or overwrite the personal profile connection.
-- Page connect is hidden/disabled until `RELAY_LINKEDIN_PAGE=1`. Set it only after LinkedIn approves the organization scopes; otherwise the OAuth provider returns **Scope "w_organization_social" is not authorized for your application**.
+- Page connect is hidden/disabled until `RELAY_LINKEDIN_PAGE=1`. Set it only after LinkedIn approves the organization scopes; otherwise the OAuth provider returns **Scope "w_organization_social" is not authorized for your application**. If the app is not approved, Relay fails early with `linkedin_page_scope_missing` and does not save a Page account.
+- Set `RELAY_LINKEDIN_ORGANIZATION_URN=urn:li:organization:<id>` to pin the intended Page when the connecting LinkedIn member administers several Pages. With one administered Page the pin is optional; an ambiguous list is rejected instead of connecting an arbitrary Page.
+- The organization grant is stored separately from `w_member_social`. One personal profile and one Page may coexist under the ordinary one-account-per-platform policy; a second Page still requires multi-account. MCP clients pass `actor: "organization"` to `relay_connect` and use the returned Page account ID with `relay_post`'s `account_ids.linkedin` selector.
 - Document posts use the official Documents API and work with the current member scope.
 - Post analytics require restricted LinkedIn access. Until approved, metrics are **manual** and the UI says so.
 - First-comment automation requires `w_member_social_feed` (Comments API); it is not enabled in this release.
