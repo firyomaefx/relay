@@ -7,6 +7,9 @@ import { PLATFORM_IDS, type PlatformCredentials, type PlatformId, type RelayServ
 import type { CloudConfig } from "./config.js";
 import type { CloudStore, Customer } from "./db.js";
 
+/** A Brevo key opens one private email account; it is never a shared app credential. */
+const BREVO_KEY_ENV = ["BREVO_API_KEY", "RELAY_BREVO_API_KEY"] as const;
+
 export interface TenantManagerOptions {
   store: CloudStore;
   config: CloudConfig;
@@ -68,6 +71,7 @@ export class TenantManager {
     // A platform-wide owner key must never satisfy a tenant's own API-key gate.
     if (!customer.owner) {
       delete tenantEnv.DEEPSEEK_API_KEY;
+      for (const name of BREVO_KEY_ENV) delete tenantEnv[name];
       // The public /media route is served from the installation media folder.
       tenantEnv.RELAY_MEDIA_DIR = path.join(this.options.config.ownerDataDir, "media");
       tenantEnv.RELAY_PUBLIC_MEDIA_BASE_URL = tenantEnv.RELAY_PUBLIC_MEDIA_BASE_URL
@@ -83,6 +87,7 @@ export class TenantManager {
       logger: (message) => this.logger(`[tenant ${customer.id}] ${message}`),
     });
     await this.ensureSharedCredentials(customer, relay);
+    await this.removeOwnerBrevoKey(customer, relay);
     await this.recordMappings(customer, relay);
     return relay;
   }
@@ -91,6 +96,7 @@ export class TenantManager {
     if (customer.owner || this.credentialed.has(customer.id)) return;
     const shared = this.options.credentials?.() ?? {};
     for (const platform of PLATFORM_IDS) {
+      if (platform === "brevo") continue;
       const credentials = shared[platform];
       if (credentials?.clientId && credentials.clientSecret) {
         await relay.saveCredentials(platform, credentials).catch((error: unknown) => {
@@ -99,6 +105,23 @@ export class TenantManager {
       }
     }
     this.credentialed.add(customer.id);
+  }
+
+  /**
+   * Earlier releases copied the owner's Brevo key into every tenant. Remove that
+   * copy, but keep a key the customer saved for their own Brevo account.
+   */
+  private async removeOwnerBrevoKey(customer: Customer, relay: RelayService): Promise<void> {
+    if (customer.owner) return;
+    const saved = relay.credentialValues().brevo?.clientSecret?.trim();
+    if (!saved) return;
+    const ownerKeys = new Set<string | undefined>(BREVO_KEY_ENV.map((name) => this.env[name]?.trim()));
+    ownerKeys.add(this.options.credentials?.().brevo?.clientSecret?.trim());
+    const owner = this.options.store.listCustomers().find((entry) => entry.owner);
+    if (owner) ownerKeys.add((await this.get(owner)).credentialValues().brevo?.clientSecret?.trim());
+    if (!ownerKeys.has(saved)) return;
+    await relay.removeCredentials("brevo");
+    this.logger(`[tenant ${customer.id}] removed a copy of the owner's Brevo key`);
   }
 
   /** Customer tokens use a per-tenant key derived from RELAY_CLOUD_TOKEN_KEY. */
