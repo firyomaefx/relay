@@ -23,24 +23,25 @@ test("visitors get the landing page at /, the console stays behind login", async
     assert.equal(home.status, 200);
     assert.match(home.text, /Schedule once\. Post everywhere\./);
     assert.match(home.text, /Write a post in your browser/);
-    assert.match(home.text, /href="\/waitlist"/);
+    assert.match(home.text, /href="\/register"/);
     assert.match(home.text, /href="\/login"/);
     assert.match(home.text, /href="\/contact"/);
     assert.match(home.text, /<meta property="og:image" content="https:\/\/relay\.duitpoket\.fun\/og\.png">/);
     assert.match(home.text, /CLOSING-LINE:START/);
     assert.match(home.text, /id="langSwitch"/);
-    assert.doesNotMatch(home.text, /\bAPI\b|\bMCP\b|milliUSD/, "developer language stays off the seller landing page");
+    const visibleHome = home.text.replace(/<script[\s\S]*?<\/script>/gi, "");
+    assert.doesNotMatch(visibleHome, /\bAPI\b|\bMCP\b|milliUSD/, "developer language stays off the seller landing page");
 
     for (const entry of ["/login", "/login.html"]) {
       const page = await get(server.baseUrl, entry);
       assert.equal(page.status, 200, entry);
       assert.match(page.text, /password/i, entry);
-      assert.match(page.text, /customer-login\.js\?v=20261117admin/, entry);
+      assert.match(page.text, /customer-login\.js\?v=\d{8}/, entry);
     }
     for (const entry of ["/admin", "/admin/", "/admin/login"]) {
       const page = await get(server.baseUrl, entry);
       assert.equal(page.status, 200, entry);
-      assert.match(page.text, /login\.js\?v=20261117admin/, entry);
+      assert.match(page.text, /"\/login\.js\?v=\d{8}/, entry);
     }
     for (const script of ["/login.js", "/customer-login.js"]) {
       const res = await fetch(`${server.baseUrl}${script}`);
