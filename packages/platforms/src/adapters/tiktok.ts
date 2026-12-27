@@ -17,6 +17,7 @@ import type {
   PostMetric,
 } from "@relay/core";
 import { mockProfile, mockPublish, mockScopes } from "../mock.js";
+import { addMusicToSilentVideo, type MusicResult } from "../music-library.js";
 import {
   asArray,
   asObject,
@@ -60,11 +61,14 @@ type TikTokPrivacy = "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "SELF_ONLY
 async function readTikTokVideo(
   ctx: AdapterContext,
   video: MediaItem,
-): Promise<{ buffer: Buffer; mimeType: string }> {
-  // TikTok's Content Posting API does not accept a song or audio-track field.
-  // Keep the uploaded video bytes unchanged so any music already in the clip is
-  // published exactly as the creator supplied it. Relay never invents audio.
-  return ctx.readMedia(video);
+  addMusic: boolean,
+): Promise<{ buffer: Buffer; mimeType: string; music: MusicResult }> {
+  // TikTok's Content Posting API does not accept a song or audio-track field, so
+  // music has to be inside the file. A clip that already has audio is uploaded
+  // byte for byte. A silent clip gets a track from the owner's licensed library
+  // when there is one. Relay never invents audio.
+  const { video: prepared, music } = await addMusicToSilentVideo(ctx, await ctx.readMedia(video), addMusic);
+  return { ...prepared, music };
 }
 
 /**
@@ -275,9 +279,16 @@ export class TikTokAdapter implements PlatformAdapter {
     };
 
     let publishId: string;
+    let music: MusicResult | undefined;
     if (videos.length > 0) {
       try {
-        publishId = await this.publishVideo(ctx, tokens, videos[0]!, draft ? null : videoPostInfo);
+        ({ publishId, music } = await this.publishVideo(
+          ctx,
+          tokens,
+          videos[0]!,
+          draft ? null : videoPostInfo,
+          options.tiktokVideoMusic ?? true,
+        ));
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const providerCode = providerErrorCode((error as RelayError).details);
@@ -330,6 +341,7 @@ export class TikTokAdapter implements PlatformAdapter {
         disableComment,
         captionLength: caption.length,
         ...(photos.length > 0 ? { autoAddMusic } : {}),
+        ...(music ? { music } : {}),
       },
     };
   }
@@ -370,8 +382,9 @@ export class TikTokAdapter implements PlatformAdapter {
       brand_content_toggle: boolean;
       brand_organic_toggle: boolean;
     } | null,
-  ): Promise<string> {
-    const blob = await readTikTokVideo(ctx, video);
+    addMusic: boolean,
+  ): Promise<{ publishId: string; music: MusicResult }> {
+    const blob = await readTikTokVideo(ctx, video, addMusic);
     if (blob.buffer.length === 0) throw new RelayError("Cannot upload an empty video to TikTok", "tiktok_media_empty");
     const plan = planChunks(blob.buffer.length);
     const draft = postInfo === null;
@@ -418,7 +431,7 @@ export class TikTokAdapter implements PlatformAdapter {
         body: new Uint8Array(chunk),
       });
     }
-    return publishId;
+    return { publishId, music: blob.music };
   }
 
   private async publishPhotos(

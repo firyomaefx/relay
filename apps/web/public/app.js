@@ -234,6 +234,7 @@
       quotePostId: "",
       disableComment: false,
       tiktokAutoAddMusic: true,
+      tiktokVideoMusic: true,
       carouselFromVideo: false,
     },
     scheduleInput: "",
@@ -532,6 +533,7 @@
       entry.tiktokPrivacy = options.tiktokPrivacy;
       entry.tiktokMode = options.tiktokMode;
       entry.tiktokAutoAddMusic = options.tiktokAutoAddMusic;
+      entry.tiktokVideoMusic = options.tiktokVideoMusic;
       if (options.carouselFromVideo) entry.carouselFromVideo = true;
     } else if (platform === "instagram") {
       if (options.carouselFromVideo) entry.carouselFromVideo = true;
@@ -3841,6 +3843,7 @@
     if (els.quotePostId && document.activeElement !== els.quotePostId) els.quotePostId.value = state.options.quotePostId;
     if (els.disableComment) els.disableComment.checked = state.options.disableComment;
     if (els.tiktokAutoAddMusic) els.tiktokAutoAddMusic.checked = state.options.tiktokAutoAddMusic;
+    if (els.tiktokVideoMusic) els.tiktokVideoMusic.checked = state.options.tiktokVideoMusic;
     if (els.carouselFromVideo) els.carouselFromVideo.checked = state.options.carouselFromVideo;
     if (els.scheduleAt && document.activeElement !== els.scheduleAt) els.scheduleAt.value = state.scheduleInput;
     if (els.recurrence && document.activeElement !== els.recurrence) els.recurrence.value = state.recurrence;
@@ -4488,6 +4491,7 @@
       quotePostId: $("#quotePostId"),
       disableComment: $("#disableComment"),
       tiktokAutoAddMusic: $("#tiktokAutoAddMusic"),
+      tiktokVideoMusic: $("#tiktokVideoMusic"),
       carouselFromVideo: $("#carouselFromVideo"),
       scheduleAt: $("#scheduleAt"),
       scheduleHint: $("#scheduleHint"),
@@ -5118,6 +5122,10 @@
     });
     els.disableComment.addEventListener("change", () => {
       state.options.disableComment = els.disableComment.checked;
+      scheduleValidation();
+    });
+    els.tiktokVideoMusic?.addEventListener("change", () => {
+      state.options.tiktokVideoMusic = els.tiktokVideoMusic.checked;
       scheduleValidation();
     });
     els.tiktokAutoAddMusic.addEventListener("change", () => {

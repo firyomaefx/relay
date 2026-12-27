@@ -32,8 +32,10 @@ Relay does not bypass this gate. An unaudited direct post now fails with
 
 ## Music and audio
 
-- Put the song or voiceover **inside the video file** before uploading. Relay uploads the original
-  bytes unchanged.
+- Put the song or voiceover **inside the video file** before uploading. Relay uploads a video that has
+  audio byte for byte.
+- A video with no audio can get a track from your own licensed library before upload. See
+  [tiktok-music-library.md](tiktok-music-library.md). Relay ships no tracks and never generates audio.
 - TikTok's current Content Posting API has no general song-picker field for video. `auto_add_music`
   applies to photo posts only.
 - A TikTok Commercial Music Library (CML) song picker requires separate TikTok Business API access

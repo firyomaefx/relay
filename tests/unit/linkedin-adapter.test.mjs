@@ -254,3 +254,80 @@ test("LinkedIn page post publishes with the organization author", async () => {
   const post = calls.find((call) => call.url === "https://api.linkedin.com/rest/posts");
   assert.equal(JSON.parse(post.init.body).author, "urn:li:organization:105581551");
 });
+
+test("LinkedIn page exchange rejects a token without the required organization scopes", async () => {
+  const { ctx, calls } = makeContext((call) => {
+    if (call.url.includes("accessToken")) return jsonResponse({ access_token: "personal-only", expires_in: 3600, scope: "openid profile w_member_social" });
+    return jsonResponse({});
+  });
+  await assert.rejects(
+    () => new LinkedInAdapter().exchange(ctx, {
+      code: "code-page",
+      state: "state-page",
+      codeVerifier: "verifier",
+      redirectUri: "https://relay.example/auth/callback/linkedin",
+      actor: "organization",
+    }),
+    (error) => error.code === "linkedin_page_scope_missing" && error.statusCode === 403,
+  );
+  assert.equal(calls.some((call) => call.url.includes("organizationalEntityAcls")), false);
+});
+
+test("LinkedIn page exchange selects only the configured administered Page", async () => {
+  const { ctx } = makeContext((call) => {
+    if (call.url.includes("accessToken")) return jsonResponse({ access_token: "page-access", expires_in: 3600, scope: "openid profile r_organization_admin w_organization_social r_organization_social" });
+    if (call.url.includes("userinfo")) return jsonResponse({ sub: "member-page-admin", name: "Page Admin" });
+    if (call.url.includes("organizationalEntityAcls")) return jsonResponse({ elements: [{ organizationalTarget: "urn:li:organization:111" }, { organizationalTarget: "urn:li:organization:222" }] });
+    if (call.url.includes("organizations/222")) return jsonResponse({ localizedName: "Chosen Page", vanityName: "chosen-page" });
+    return jsonResponse({});
+  }, { env: { RELAY_LINKEDIN_ORGANIZATION_URN: "urn:li:organization:222" } });
+  const result = await new LinkedInAdapter().exchange(ctx, {
+    code: "code-page",
+    state: "state-page",
+    codeVerifier: "verifier",
+    redirectUri: "https://relay.example/auth/callback/linkedin",
+    actor: "organization",
+  });
+  assert.equal(result.profile.externalId, "222");
+  assert.equal(result.profile.displayName, "Chosen Page");
+  assert.equal(result.accountMeta.organizationUrn, "urn:li:organization:222");
+  assert.deepEqual(result.scopes, ["openid", "profile", "r_organization_admin", "w_organization_social", "r_organization_social"]);
+});
+
+test("LinkedIn page exchange rejects a configured Page the member cannot administer", async () => {
+  const { ctx } = makeContext((call) => {
+    if (call.url.includes("accessToken")) return jsonResponse({ access_token: "page-access", expires_in: 3600, scope: "openid profile r_organization_admin w_organization_social r_organization_social" });
+    if (call.url.includes("userinfo")) return jsonResponse({ sub: "member-page-admin", name: "Page Admin" });
+    if (call.url.includes("organizationalEntityAcls")) return jsonResponse({ elements: [{ organizationalTarget: "urn:li:organization:111" }] });
+    return jsonResponse({});
+  }, { env: { RELAY_LINKEDIN_ORGANIZATION_URN: "urn:li:organization:222" } });
+  await assert.rejects(
+    () => new LinkedInAdapter().exchange(ctx, {
+      code: "code-page",
+      state: "state-page",
+      codeVerifier: "verifier",
+      redirectUri: "https://relay.example/auth/callback/linkedin",
+      actor: "organization",
+    }),
+    (error) => error.code === "linkedin_page_not_admin",
+  );
+});
+
+test("LinkedIn page exchange rejects an ambiguous Page list without a configured target", async () => {
+  const { ctx } = makeContext((call) => {
+    if (call.url.includes("accessToken")) return jsonResponse({ access_token: "page-access", expires_in: 3600, scope: "openid profile r_organization_admin w_organization_social r_organization_social" });
+    if (call.url.includes("userinfo")) return jsonResponse({ sub: "member-page-admin", name: "Page Admin" });
+    if (call.url.includes("organizationalEntityAcls")) return jsonResponse({ elements: [{ organizationalTarget: "urn:li:organization:111" }, { organizationalTarget: "urn:li:organization:222" }] });
+    return jsonResponse({});
+  });
+  await assert.rejects(
+    () => new LinkedInAdapter().exchange(ctx, {
+      code: "code-page",
+      state: "state-page",
+      codeVerifier: "verifier",
+      redirectUri: "https://relay.example/auth/callback/linkedin",
+      actor: "organization",
+    }),
+    (error) => error.code === "linkedin_page_selection_required",
+  );
+});

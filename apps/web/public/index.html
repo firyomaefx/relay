@@ -8,8 +8,8 @@
   <meta name="description" content="Relay publishing console." />
   <title>Relay</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css?v=20261213embed2" />
-  <script src="/app.js?v=20261213embed2" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261227music" />
+  <script src="/app.js?v=20261227music" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -511,13 +511,18 @@
                       </label>
                     </div>
                     <div class="field">
-                      <span class="field-label">TikTok photo music</span>
+                      <span class="field-label">TikTok music</span>
                       <label class="switch-row" for="tiktokAutoAddMusic">
                         <input class="switch-input" type="checkbox" id="tiktokAutoAddMusic" />
                         <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
                         <span class="switch-copy">Photos: let TikTok add recommended music</span>
                       </label>
-                      <span class="field-hint">Videos keep the audio already in the file. TikTok’s API cannot choose a song; a CML song picker is coming soon.</span>
+                      <label class="switch-row" for="tiktokVideoMusic">
+                        <input class="switch-input" type="checkbox" id="tiktokVideoMusic" />
+                        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                        <span class="switch-copy">Silent videos: add a track from your music library</span>
+                      </label>
+                      <span class="field-hint">TikTok’s API cannot choose a song, so Relay puts the track inside the file. Videos with audio are uploaded unchanged; without a music library, silent videos stay silent.</span>
                     </div>
                     <div class="field">
                       <span class="field-label">Video → carousel</span>

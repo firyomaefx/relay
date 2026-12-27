@@ -48,7 +48,7 @@ test("public pricing page and price API work without a console session", async (
     const connectPage = await fetch(`${server.baseUrl}/connect`);
     assert.equal(connectPage.status, 200);
     const connectHtml = await connectPage.text();
-    assert.match(connectHtml, /Connect your agent/);
+    assert.match(connectHtml, /Connect your AI assistant to Relay Cloud/);
     assert.doesNotMatch(connectHtml, /mailto:/);
 
     const billingPage = await fetch(`${server.baseUrl}/billing/success`);

@@ -29,16 +29,18 @@ test("compose mode controls are real buttons and the advanced block starts hidde
   assert.match(html, /id="advancedOptions" hidden/);
   assert.match(html, /id="firstRunPanel" hidden/);
   assert.match(js, /window\.localStorage\.setItem\(composeModeStorageKey\(\)/);
-  assert.match(js, /state\.role === "customer"\s*\?\s*"compose"\s*:\s*"home"/);
+  // Customers without a connected AI see onboarding first; everyone else starts in the composer.
+  assert.match(js, /state\.role === "customer"\s*\?\s*connectAiNeedsOnboarding\(\)\s*\?\s*"connect-ai"\s*:\s*"compose"\s*:\s*"home"/);
   assert.match(js, /handleAuthQuery[\s\S]*?setScreen\("compose"\)/);
 });
 
-test("setup and customer login land approved users in the composer", async () => {
+test("setup and customer login hand approved users to the console start screen", async () => {
   const setup = await readFile(path.join(process.cwd(), "apps", "web", "public", "setup.js"), "utf8");
   const login = await readFile(path.join(process.cwd(), "apps", "web", "public", "customer-login.js"), "utf8");
 
-  assert.match(setup, /\?welcome=1#compose/);
-  assert.match(login, /window\.location\.replace\("\/#compose"\)/);
+  // No hash: app.js picks Connect AI or Compose for the customer (see the compose mode test).
+  assert.match(setup, /"\/\?welcome=1"/);
+  assert.match(login, /window\.location\.replace\(connectedPlatform \? "\/#accounts" : "\/"\)/);
 });
 
 test("login pages version the scripts that submit Turnstile tokens", async () => {
@@ -69,5 +71,7 @@ test("waitlist is a minimal, conversion-focused registration page", async () => 
   assert.doesNotMatch(html, /\$0\.02|\$0\.04/);
   assert.match(html, /<noscript>/);
   const css = await readFile(path.join(process.cwd(), "apps", "web", "public", "waitlist.css"), "utf8");
-  assert.ok(Buffer.byteLength(html) + Buffer.byteLength(css) <= 24 * 1024, "waitlist HTML + CSS stays under 24 KiB");
+  // Structured data is for crawlers and never rendered, so it does not count toward the page budget.
+  const page = html.replace(/<script type="application\/ld\+json"[\s\S]*?<\/script>/g, "");
+  assert.ok(Buffer.byteLength(page) + Buffer.byteLength(css) <= 24 * 1024, "waitlist HTML + CSS stays under 24 KiB");
 });

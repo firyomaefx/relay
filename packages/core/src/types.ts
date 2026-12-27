@@ -53,6 +53,12 @@ export interface PlatformOptions {
    */
   tiktokAutoAddMusic?: boolean;
   /**
+   * TikTok videos without an audio stream: add a track from the owner's licensed
+   * music library (<data dir>/music/library.json) before upload. Defaults to
+   * true; does nothing when the library is empty or the video has audio.
+   */
+  tiktokVideoMusic?: boolean;
+  /**
    * Instagram and TikTok: when the post contains a video, extract still frames
    * and publish them as a photo carousel instead of a video/Reel.
    */
