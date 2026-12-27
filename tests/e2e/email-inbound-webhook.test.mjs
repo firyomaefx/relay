@@ -51,9 +51,20 @@ test("POST promo to library then inbound webhook records promo_sent", async () =
   const inbound = await httpJson(server.baseUrl, `/api/hooks/brevo-inbound/${encodeURIComponent(secret)}`, {
     method: "POST",
     body: {
-      from: { email: "buyer@example.com", name: "Buyer" },
-      subject: "Re: hello",
-      text: "Interested in pricing",
+      items: [
+        {
+          Uuid: ["8d79f2b1-20ae-4939-8d0b-d2517331a9e5"],
+          MessageId: "<reply-1@mail.example.com>",
+          From: { Name: "Buyer", Address: "buyer@example.com" },
+          To: [{ Name: null, Address: "hello@reply.example.test" }],
+          SentAtDate: "Sun, 27 Dec 2026 10:00:00 +0000",
+          Subject: "Re: hello",
+          RawTextBody: "Interested in pricing",
+          ExtractedMarkdownMessage: "Interested in pricing",
+          Headers: { Subject: "Re: hello" },
+          SpamScore: 0.4,
+        },
+      ],
     },
   });
   assert.equal(inbound.ok, true, requestSummary(inbound));

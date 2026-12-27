@@ -653,7 +653,6 @@ export interface EmailProgramState {
   brevoWebhookIds?: number[];
   inboundDomain?: string;
   lastWebhookAt?: string;
-  inboundPollCursor?: string;
   lastPromoSentAt?: Record<string, string>;
 }
 

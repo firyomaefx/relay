@@ -72,6 +72,8 @@ export class TenantManager {
     if (!customer.owner) {
       delete tenantEnv.DEEPSEEK_API_KEY;
       for (const name of BREVO_KEY_ENV) delete tenantEnv[name];
+      // The reply domain and reply forwarding belong to the owner's Brevo account.
+      delete tenantEnv.RELAY_BREVO_INBOUND_DOMAIN;
       // The public /media route is served from the installation media folder.
       tenantEnv.RELAY_MEDIA_DIR = path.join(this.options.config.ownerDataDir, "media");
       tenantEnv.RELAY_PUBLIC_MEDIA_BASE_URL = tenantEnv.RELAY_PUBLIC_MEDIA_BASE_URL
