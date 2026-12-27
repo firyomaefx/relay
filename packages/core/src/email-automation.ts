@@ -15,7 +15,9 @@ const API_BASE = "https://api.brevo.com/v3";
 const DEEPSEEK_URL = "https://api.deepseek.com/chat/completions";
 const DEEPSEEK_MODEL = "deepseek-chat";
 const PROMO_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-const WEBHOOK_STALE_MS = 15 * 60 * 1000;
+/** rspamd's "add header" level: mail at or above this is very likely spam. */
+const SPAM_SCORE_LIMIT = 6;
+const FORWARD_BODY_LIMIT = 20_000;
 const INBOUND_CLASSIFY_PROMPT = `You classify inbound marketing email replies. Return JSON only: {"classification":"promo_candidate"|"question"|"unsubscribe"|"complaint"|"noise"}`;
 
 export function emailAutomationEnvEnabled(env: NodeJS.ProcessEnv): boolean {
@@ -89,29 +91,22 @@ export class EmailAutomationEngine {
   }
 
   async registerBrevoInboundWebhook(): Promise<{ ok: boolean; detail: string }> {
-    const priorIds = this.options.store.read((db) => db.emailProgram.brevoWebhookIds?.length ?? 0);
-    if (priorIds > 0) return { ok: true, detail: "Inbound webhook already registered" };
+    const { priorIds, registeredDomain } = this.options.store.read((db) => ({
+      priorIds: [...(db.emailProgram.brevoWebhookIds ?? [])],
+      registeredDomain: db.emailProgram.inboundDomain?.trim() ?? "",
+    }));
+    const inboundDomain = this.operatorInboundDomain() ?? registeredDomain;
+    if (priorIds.length > 0 && inboundDomain === registeredDomain) {
+      return { ok: true, detail: "Inbound webhook already registered" };
+    }
     const key = this.options.brevoApiKey?.()?.trim();
     if (!key) return { ok: false, detail: "Brevo API key missing" };
     const secret = await this.ensureWebhookSecret();
     const url = this.webhookUrl(secret);
     if (!url) return { ok: false, detail: "RELAY_PUBLIC_BASE_URL or RELAY_PUBLIC_URL is not set" };
-    let inboundDomain =
-      this.options.env.RELAY_BREVO_INBOUND_DOMAIN?.trim() ||
-      this.options.store.read((db) => db.emailProgram.inboundDomain?.trim()) ||
-      "";
-    if (!inboundDomain) {
-      const senders = await this.listSenders(key);
-      const inferred = senders.find((entry) => entry.active)?.email?.split("@")[1];
-      if (inferred) {
-        inboundDomain = inferred;
-        await this.options.store.mutate((db) => {
-          db.emailProgram.inboundDomain = inferred;
-        });
-      } else {
-        return { ok: false, detail: "Set RELAY_BREVO_INBOUND_DOMAIN to your Brevo inbound domain" };
-      }
-    }
+    // Never guess this from a sender address: Brevo only receives mail for a
+    // separate domain whose MX records point to Brevo.
+    if (!inboundDomain) return { ok: false, detail: "Set RELAY_BREVO_INBOUND_DOMAIN to your Brevo inbound domain" };
     try {
       const body = await this.brevoFetch(key, "Brevo create inbound webhook", `${API_BASE}/webhooks`, {
         method: "POST",
@@ -125,23 +120,20 @@ export class EmailAutomationEngine {
         }),
       });
       const id = typeof body === "object" && body && "id" in body ? Number((body as { id: unknown }).id) : NaN;
-      if (Number.isFinite(id)) {
-        await this.options.store.mutate((db) => {
-          const ids = new Set(db.emailProgram.brevoWebhookIds ?? []);
-          ids.add(id);
-          db.emailProgram.brevoWebhookIds = [...ids];
-        });
+      if (!Number.isFinite(id)) return { ok: false, detail: "Brevo did not return a webhook id" };
+      await this.options.store.mutate((db) => {
+        db.emailProgram.brevoWebhookIds = [id];
+        db.emailProgram.inboundDomain = inboundDomain;
+      });
+      for (const old of priorIds) {
+        await this.brevoFetch(key, "Brevo delete old inbound webhook", `${API_BASE}/webhooks/${old}`, { method: "DELETE" }).catch(
+          (error) => this.options.logger(`old Brevo webhook ${old} was not removed: ${errorMessage(error)}`),
+        );
       }
       return { ok: true, detail: "Inbound webhook registered" };
     } catch (error) {
       return { ok: false, detail: errorMessage(error) };
     }
-  }
-
-  private async listSenders(key: string): Promise<Array<{ email?: string; active?: boolean }>> {
-    const body = await this.brevoFetch(key, "Brevo senders", `${API_BASE}/senders?limit=50&offset=0`, {});
-    if (!body || typeof body !== "object" || !Array.isArray((body as { senders?: unknown }).senders)) return [];
-    return (body as { senders: Array<{ email?: string; active?: boolean }> }).senders;
   }
 
   private async brevoFetch(key: string, label: string, url: string, init: RequestInit): Promise<unknown> {
@@ -164,22 +156,9 @@ export class EmailAutomationEngine {
 
   async handleInboundPayload(payload: Record<string, unknown>): Promise<void> {
     if (!this.isEnabled()) return;
-    const from =
-      getNestedEmail(payload, "from") ||
-      getNestedEmail(payload, "sender") ||
-      (typeof payload.email === "string" ? payload.email : "");
-    const subject = typeof payload.subject === "string" ? payload.subject : "";
-    const body =
-      typeof payload.text === "string"
-        ? payload.text
-        : typeof payload.snippet === "string"
-          ? payload.snippet
-          : typeof payload.html === "string"
-            ? payload.html
-            : "";
-    const eventAt = typeof payload.date === "string" ? payload.date : this.options.now().toISOString();
+    const { from, fromName, subject, body, eventAt, messageId } = readInbound(payload, this.options.now());
     if (!from) return;
-    const key = inboundKey(from, subject, eventAt);
+    const key = messageId ? inboundKey(messageId, "") : inboundKey(from, subject, eventAt);
     const shouldProcess = await this.options.store.mutate((db) => {
       if (db.emailAutomation.inboundSeen.includes(key)) return false;
       db.emailAutomation.inboundSeen.push(key);
@@ -188,6 +167,12 @@ export class EmailAutomationEngine {
       return true;
     });
     if (!shouldProcess) return;
+
+    const skip = this.skipReason(payload, from);
+    if (skip) {
+      await this.logAction({ kind: "inbound_ignored", fromEmail: from, subject, classification: "noise", detail: skip });
+      return;
+    }
 
     const classification = await this.classifyInbound(from, subject, body);
     await this.logAction({
@@ -202,6 +187,10 @@ export class EmailAutomationEngine {
       await this.logAction({ kind: "unsubscribe", fromEmail: from, subject, classification });
       return;
     }
+    // Replies no longer reach the sender's mailbox, so a person must get a copy.
+    await this.forwardToOperator({ from, fromName, subject, body, classification }).catch((error) =>
+      this.logError("forward", errorMessage(error)),
+    );
     if (classification === "complaint" || classification === "noise") {
       await this.logAction({ kind: "inbound_ignored", fromEmail: from, subject, classification });
       return;
@@ -323,9 +312,63 @@ export class EmailAutomationEngine {
   private async blockContact(email: string): Promise<void> {
     const key = this.options.brevoApiKey?.()?.trim();
     if (!key) return;
-    await this.brevoFetch(key, "Brevo block contact", `${API_BASE}/contacts/blockList`, {
+    try {
+      await this.brevoFetch(key, "Brevo block contact", `${API_BASE}/contacts/${encodeURIComponent(email)}`, {
+        method: "PUT",
+        body: JSON.stringify({ emailBlacklisted: true }),
+      });
+    } catch (error) {
+      if (!(error instanceof RelayError) || error.statusCode !== 404) throw error;
+      await this.brevoFetch(key, "Brevo create blocked contact", `${API_BASE}/contacts`, {
+        method: "POST",
+        body: JSON.stringify({ email, emailBlacklisted: true }),
+      });
+    }
+  }
+
+  /** Set only for the installation owner; customer workspaces never receive this setting. */
+  private operatorInboundDomain(): string | undefined {
+    return this.options.env.RELAY_BREVO_INBOUND_DOMAIN?.trim().toLowerCase() || undefined;
+  }
+
+  /** Reasons not to answer: automatic mail, spam and our own addresses can cause reply loops. */
+  private skipReason(payload: Record<string, unknown>, from: string): string | null {
+    const [local = "", domain = ""] = from.toLowerCase().split("@");
+    if (/^(mailer-daemon|postmaster|no-?reply|do-?not-?reply)$/.test(local)) return "automatic sender";
+    const own = [this.operatorInboundDomain(), mailbox(this.options.env.RELAY_EMAIL_FROM)?.split("@")[1]?.toLowerCase()];
+    if (own.includes(domain)) return "own domain";
+    const submitted = headerValue(payload, "auto-submitted").toLowerCase();
+    if (submitted && submitted !== "no") return "automatic reply";
+    if (headerValue(payload, "x-autoreply") || headerValue(payload, "x-autorespond")) return "automatic reply";
+    if (/^(bulk|junk|list|auto_reply)$/i.test(headerValue(payload, "precedence"))) return "bulk mail";
+    const nested = payload.Spam && typeof payload.Spam === "object" ? (payload.Spam as { Score?: unknown }).Score : undefined;
+    const score = Number(payload.SpamScore ?? nested);
+    if (Number.isFinite(score) && score >= SPAM_SCORE_LIMIT) return "spam";
+    return null;
+  }
+
+  private async forwardToOperator(reply: {
+    from: string;
+    fromName: string;
+    subject: string;
+    body: string;
+    classification: EmailInboundClassification;
+  }): Promise<void> {
+    if (!this.operatorInboundDomain()) return;
+    const { env } = this.options;
+    const key = this.options.brevoApiKey?.()?.trim();
+    const to = mailbox(env.RELAY_CONTACT_EMAIL) ?? mailbox(env.RELAY_OPERATOR_EMAIL);
+    const sender = mailbox(env.RELAY_EMAIL_FROM);
+    if (!key || !to || !sender) return;
+    await this.brevoFetch(key, "Brevo forward reply", `${API_BASE}/smtp/email`, {
       method: "POST",
-      body: JSON.stringify({ emails: [email] }),
+      body: JSON.stringify({
+        sender: { email: sender, name: "Relay replies" },
+        to: [{ email: to }],
+        replyTo: { email: reply.from, ...(reply.fromName ? { name: reply.fromName } : {}) },
+        subject: `[Reply] ${reply.subject.replace(/\s+/g, " ").trim() || "(no subject)"}`.slice(0, 200),
+        textContent: `From: ${reply.fromName ? `${reply.fromName} ` : ""}<${reply.from}>\nType: ${reply.classification}\n\n${reply.body.slice(0, FORWARD_BODY_LIMIT) || "(no text)"}`,
+      }),
     });
   }
 
@@ -357,31 +400,6 @@ export class EmailAutomationEngine {
     return synced.count;
   }
 
-  async pollInboundIfStale(): Promise<void> {
-    if (!this.isEnabled()) return;
-    const key = this.options.brevoApiKey?.()?.trim();
-    if (!key) return;
-    const last = this.options.store.read((db) => db.emailProgram.lastWebhookAt);
-    if (last && this.options.now().getTime() - Date.parse(last) < WEBHOOK_STALE_MS) return;
-    const cursor = this.options.store.read((db) => db.emailProgram.inboundPollCursor);
-    const url = new URL(`${API_BASE}/inbound/events`);
-    url.searchParams.set("limit", "25");
-    url.searchParams.set("sort", "desc");
-    if (cursor) url.searchParams.set("startDate", cursor);
-    const body = await this.brevoFetch(key, "Brevo inbound poll", url.toString(), {});
-    const events = body && typeof body === "object" && Array.isArray((body as { events?: unknown }).events)
-      ? (body as { events: Record<string, unknown>[] }).events
-      : [];
-    for (const event of events) {
-      await this.handleInboundPayload(event);
-    }
-    if (events[0] && typeof events[0].date === "string") {
-      await this.options.store.mutate((db) => {
-        db.emailProgram.inboundPollCursor = events[0].date as string;
-      });
-    }
-  }
-
   private async logAction(partial: Omit<EmailAutomationAction, "id" | "at">): Promise<void> {
     await this.options.store.mutate((db) => {
       db.emailAutomation.actions.push({
@@ -402,8 +420,49 @@ function getNestedEmail(payload: Record<string, unknown>, field: string): string
   const value = payload[field];
   if (typeof value === "string" && value.includes("@")) return value;
   if (value && typeof value === "object") {
-    const email = (value as { email?: unknown }).email;
+    const email = (value as { email?: unknown }).email ?? (value as { Address?: unknown }).Address;
     if (typeof email === "string") return email;
   }
   return "";
+}
+
+function firstText(payload: Record<string, unknown>, fields: string[]): string {
+  for (const field of fields) {
+    const value = payload[field];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return "";
+}
+
+/** Brevo inbound webhooks use capitalised fields; the lower-case names are the older Relay format. */
+function readInbound(payload: Record<string, unknown>, now: Date) {
+  const mailboxName = payload.From && typeof payload.From === "object" ? (payload.From as { Name?: unknown }).Name : undefined;
+  return {
+    from:
+      getNestedEmail(payload, "From") ||
+      getNestedEmail(payload, "from") ||
+      getNestedEmail(payload, "sender") ||
+      (typeof payload.email === "string" ? payload.email : ""),
+    fromName: typeof mailboxName === "string" ? mailboxName.trim() : "",
+    subject: firstText(payload, ["Subject", "subject"]),
+    // The extracted message has no quoted original, whose footer may say "unsubscribe".
+    body: firstText(payload, ["ExtractedMarkdownMessage", "RawTextBody", "RawHtmlBody", "text", "snippet", "html"]),
+    eventAt: firstText(payload, ["SentAtDate", "date"]) || now.toISOString(),
+    messageId: firstText(payload, ["MessageId"]),
+  };
+}
+
+function headerValue(payload: Record<string, unknown>, name: string): string {
+  const headers = payload.Headers;
+  if (!headers || typeof headers !== "object") return "";
+  const value = Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
+  const first = Array.isArray(value) ? value[0] : value;
+  return typeof first === "string" ? first.trim() : "";
+}
+
+/** Accepts `Name <email@example.com>` or a bare address. */
+function mailbox(value: string | undefined): string | undefined {
+  const text = value?.trim() ?? "";
+  const email = /<([^>]+)>$/.exec(text)?.[1]?.trim() ?? text;
+  return email.includes("@") ? email : undefined;
 }

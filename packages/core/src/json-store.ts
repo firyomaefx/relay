@@ -246,7 +246,6 @@ function normalizeEmailProgram(value: unknown): EmailProgramState {
     ...(Array.isArray(raw.brevoWebhookIds) ? { brevoWebhookIds: raw.brevoWebhookIds.filter((id) => typeof id === "number") } : {}),
     ...(typeof raw.inboundDomain === "string" ? { inboundDomain: raw.inboundDomain } : {}),
     ...(typeof raw.lastWebhookAt === "string" ? { lastWebhookAt: raw.lastWebhookAt } : {}),
-    ...(typeof raw.inboundPollCursor === "string" ? { inboundPollCursor: raw.inboundPollCursor } : {}),
     lastPromoSentAt:
       raw.lastPromoSentAt && typeof raw.lastPromoSentAt === "object"
         ? (raw.lastPromoSentAt as Record<string, string>)

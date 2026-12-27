@@ -37,6 +37,12 @@ function scheduleIso(value: string | undefined, now: Date): string | undefined {
   return new Date(at).toISOString();
 }
 
+/** Replies must go to the domain Brevo receives mail for, or Relay never sees them. */
+function replyAddress(ctx: AdapterContext): string | undefined {
+  const domain = ctx.env.RELAY_BREVO_INBOUND_DOMAIN?.trim().toLowerCase();
+  return domain ? `hello@${domain}` : undefined;
+}
+
 function brevoOptions(input: PublishInput) {
   return input.post.options;
 }
@@ -115,8 +121,10 @@ export class BrevoAdapter implements PlatformAdapter {
     const recipients = opts.brevoTo;
     if (!recipients?.length) throw new RelayError("options.brevo.brevoTo must list at least one recipient", "brevo_recipients_required");
     const scheduledAt = scheduleIso(input.post.scheduleAt, ctx.now());
+    const replyTo = replyAddress(ctx);
     const payload: Record<string, unknown> = {
       subject,
+      ...(replyTo ? { replyTo: { email: replyTo } } : {}),
       to: recipients.map((entry) => ({ email: entry.email, ...(entry.name ? { name: entry.name } : {}) })),
       ...(opts.brevoSender ? { sender: opts.brevoSender } : {}),
       ...(opts.brevoTemplateId ? { templateId: opts.brevoTemplateId } : {}),
@@ -168,9 +176,11 @@ export class BrevoAdapter implements PlatformAdapter {
     const hasAudience = Boolean(recipients?.listIds?.length || recipients?.segmentIds?.length);
     if (!hasAudience) throw new RelayError("options.brevo.brevoRecipients needs listIds or segmentIds", "brevo_audience_required");
     const scheduledAt = scheduleIso(input.post.scheduleAt, ctx.now());
+    const replyTo = replyAddress(ctx);
     const createBody: Record<string, unknown> = {
       name,
       subject,
+      ...(replyTo ? { replyTo } : {}),
       sender: opts.brevoSender,
       ...(opts.brevoPreviewText ? { previewText: opts.brevoPreviewText } : {}),
       recipients,

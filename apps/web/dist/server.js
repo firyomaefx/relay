@@ -406,7 +406,8 @@ async function handleRequest(req, res, deps) {
         if (bearer && bearer !== secret) {
             throw new RelayError("Invalid webhook authorization", "webhook_unauthorized", undefined, 401);
         }
-        const raw = await readJsonBody(req, 1024 * 1024);
+        // One inbound email carries its text, HTML and full headers.
+        const raw = await readJsonBody(req, 5 * 1024 * 1024);
         const body = asRecord(raw);
         const items = Array.isArray(raw) ? raw.map((entry) => asRecord(entry)) : Array.isArray(body.items) ? body.items.map((entry) => asRecord(entry)) : [body];
         let relay = null;

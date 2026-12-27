@@ -2664,13 +2664,18 @@ export class RelayService {
       void this.runThreadsAutoReplyTick().catch((error) =>
         this.logger(`threads auto-reply error: ${errorMessage(error)}`),
       );
-      void this.emailAutomation.pollInboundIfStale().catch((error) =>
-        this.logger(`email automation poll error: ${errorMessage(error)}`),
-      );
     };
     this.timer = setInterval(tick, this.schedulerIntervalMs);
     this.timer.unref?.();
     tick();
+    // Picks up a changed inbound domain after a restart.
+    if (!this.forceMock && this.env.RELAY_BREVO_INBOUND_DOMAIN?.trim() && this.getBrevoApiKey()) {
+      void this.ensureBrevoEmailAutomation()
+        .then((reg) => {
+          if (!reg.ok) this.logger(`brevo email automation: ${reg.detail}`);
+        })
+        .catch((error) => this.logger(`brevo email automation: ${errorMessage(error)}`));
+    }
     return { running: true, ownedByThisProcess: true, intervalMs: this.schedulerIntervalMs };
   }
 
