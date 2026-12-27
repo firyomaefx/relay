@@ -39,7 +39,11 @@ const platformOptionsSchema = z.object({
     tiktokAutoAddMusic: z
         .boolean()
         .optional()
-        .describe("TikTok photo posts: let TikTok add recommended background music (default true). TikTok's API cannot pick a specific song; video audio must already be in the file."),
+        .describe("TikTok photo posts: let TikTok add recommended background music (default true). TikTok's API cannot pick a specific song. For videos see tiktokVideoMusic."),
+    tiktokVideoMusic: z
+        .boolean()
+        .optional()
+        .describe("TikTok videos with no audio: add a track from the owner's licensed music library before upload (default true). No effect when the video already has audio or the library is empty; the result's details.music says what happened."),
     disableComment: z.boolean().optional().describe("Disable comments on the post."),
     tiktokMode: z
         .enum(["direct", "draft"])

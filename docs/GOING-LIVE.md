@@ -89,7 +89,9 @@ Notes:
   `options.tiktok.tiktokMode: "draft"` to upload to the TikTok inbox until approval.
 - **Music** is part of the uploaded video file. TikTok's current API cannot choose a specific song or
   attach a Commercial Music Library track to a video. `tiktokAutoAddMusic` only affects photo posts.
-- **Videos** upload directly: Relay initialises the publish, uploads the file unchanged in chunks,
+  Relay can add a track you are licensed to use to videos that have no audio: see
+  [tiktok-music-library.md](operations/tiktok-music-library.md).
+- **Videos** upload directly: Relay initialises the publish, uploads the file in chunks,
   then polls the publish status until it completes.
 - **Photo carousels** use `PULL_FROM_URL` and therefore need public image URLs, same as Threads.
   Set `RELAY_PUBLIC_MEDIA_BASE_URL`.
