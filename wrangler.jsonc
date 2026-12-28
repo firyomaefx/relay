@@ -1,0 +1,12 @@
+{
+  // Used only by Cloudflare Workers Builds for the `relay` Worker.
+  // Without this file `npx wrangler deploy` at the repo root fails, because
+  // the root is an npm workspace and not a Worker. Relay itself is deployed
+  // to the relay-prod VM by deploy/deploy.sh and is not affected.
+  "name": "relay",
+  "main": "workers/relay-edge/index.js",
+  "compatibility_date": "2026-12-13",
+  "workers_dev": false,
+  // Branch builds run `npx wrangler preview`, which needs this block.
+  "previews": {}
+}
