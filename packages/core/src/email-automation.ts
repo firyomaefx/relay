@@ -108,31 +108,43 @@ export class EmailAutomationEngine {
     // separate domain whose MX records point to Brevo.
     if (!inboundDomain) return { ok: false, detail: "Set RELAY_BREVO_INBOUND_DOMAIN to your Brevo inbound domain" };
     try {
-      const body = await this.brevoFetch(key, "Brevo create inbound webhook", `${API_BASE}/webhooks`, {
-        method: "POST",
-        body: JSON.stringify({
-          url,
-          type: "inbound",
-          domain: inboundDomain,
-          events: ["inboundEmailProcessed"],
-          auth: { type: "bearer", token: secret },
-          description: "Relay email automation",
-        }),
-      });
-      const id = typeof body === "object" && body && "id" in body ? Number((body as { id: unknown }).id) : NaN;
-      if (!Number.isFinite(id)) return { ok: false, detail: "Brevo did not return a webhook id" };
+      const settings = {
+        url,
+        domain: inboundDomain,
+        events: ["inboundEmailProcessed"],
+        auth: { type: "bearer", token: secret },
+        description: "Relay email automation",
+      };
+      // Brevo allows one webhook per URL, so a new domain must update the existing webhook.
+      let id = priorIds.at(-1);
+      if (id !== undefined) {
+        try {
+          await this.brevoFetch(key, "Brevo update inbound webhook", `${API_BASE}/webhooks/${id}`, {
+            method: "PUT",
+            body: JSON.stringify(settings),
+          });
+        } catch (error) {
+          if (!(error instanceof RelayError) || error.statusCode !== 404) throw error;
+          id = undefined;
+        }
+      }
+      if (id === undefined) {
+        const body = await this.brevoFetch(key, "Brevo create inbound webhook", `${API_BASE}/webhooks`, {
+          method: "POST",
+          body: JSON.stringify({ ...settings, type: "inbound" }),
+        });
+        id = typeof body === "object" && body && "id" in body ? Number((body as { id: unknown }).id) : NaN;
+        if (!Number.isFinite(id)) return { ok: false, detail: "Brevo did not return a webhook id" };
+      }
+      const webhookId = id;
       await this.options.store.mutate((db) => {
-        db.emailProgram.brevoWebhookIds = [id];
+        db.emailProgram.brevoWebhookIds = [webhookId];
         db.emailProgram.inboundDomain = inboundDomain;
       });
-      for (const old of priorIds) {
-        await this.brevoFetch(key, "Brevo delete old inbound webhook", `${API_BASE}/webhooks/${old}`, { method: "DELETE" }).catch(
-          (error) => this.options.logger(`old Brevo webhook ${old} was not removed: ${errorMessage(error)}`),
-        );
-      }
       return { ok: true, detail: "Inbound webhook registered" };
     } catch (error) {
-      return { ok: false, detail: errorMessage(error) };
+      const reason = error instanceof RelayError ? (error.details as { body?: unknown } | undefined)?.body : undefined;
+      return { ok: false, detail: `${errorMessage(error)}${typeof reason === "string" && reason ? ` ${reason}` : ""}` };
     }
   }
 
