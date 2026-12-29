@@ -4,9 +4,9 @@
 
   var DICT = {
     en: {
-      "title.landing": "Relay Cloud · Schedule once. Post everywhere.",
+      "title.landing": "Relay Cloud · Schedule once. Post to the channels you connect.",
       "title.pricing": "Pricing · Relay Cloud",
-      "description.landing": "Schedule and publish to Instagram, Threads, TikTok, YouTube, X, LinkedIn and Telegram from your browser. Pay only for posts that go out.",
+      "description.landing": "Schedule posts for Instagram, Threads, TikTok, YouTube, X, LinkedIn and Telegram from your browser. Some platforms must approve new customer accounts first. Pay only for posts that go out.",
       "description.pricing": "Pay for posts that go out. Nothing for posts that fail. Simple prepaid rates for Instagram, Threads, TikTok, YouTube, X, LinkedIn and Telegram.",
 
       "nav.pricing": "Pricing",
@@ -17,16 +17,16 @@
       "nav.waitlist": "Register",
 
       "hero.eyebrow": "Relay Cloud for sellers",
-      "hero.title": "Schedule once. Post everywhere.",
-      "hero.sub": "Write a post in your browser and send it to Instagram, Threads, TikTok, YouTube, X, LinkedIn and Telegram. Pay only when a post goes out.",
+      "hero.title": "Schedule once. Post to the channels you connect.",
+      "hero.sub": "Write a post in your browser, choose your connected channels and pick a time. Pay only when a post goes out.",
       "hero.cta": "Register",
       "hero.pricing": "See pricing",
-      "hero.note": "Facebook Pages is built and waiting on Meta review. It turns on when the app and Page permissions are approved.",
+      "hero.note": "Some platforms must approve Relay before new customers can connect. We confirm which channels work for you before you top up. Facebook Pages is waiting for Meta review.",
 
       "proof.browserValue": "Browser first",
       "proof.browserLabel": "no agent needed",
-      "proof.platformsValue": "7 platforms",
-      "proof.platformsLabel": "one composer",
+      "proof.platformsValue": "Guided setup",
+      "proof.platformsLabel": "we connect it with you",
       "proof.failedValue": "Free",
       "proof.failedLabel": "failed posts",
       "proof.monthlyValue": "No monthly fee",
@@ -37,7 +37,7 @@
       "visual.calendar": "This week",
       "visual.calendarHint": "4 posts",
       "visual.pageName": "Your Page",
-      "visual.pageMeta": "Facebook Page · scheduled",
+      "visual.pageMeta": "Instagram · scheduled",
       "visual.postText": "New stock just landed. Free delivery in Peninsular Malaysia this week.",
       "visual.imageLabel": "Product photo",
       "visual.previewLabel": "Approximate preview",
@@ -53,8 +53,8 @@
       "steps.step3Text": "Publish now or pick a time. Cancel anything still waiting, and retry only the platforms that failed.",
 
       "platforms.eyebrow": "Platforms",
-      "platforms.title": "One draft. Seven places to put it.",
-      "platforms.note": "Facebook Pages joins the list after Meta review. The code is ready; the approval is not.",
+      "platforms.title": "One draft. The channels you choose.",
+      "platforms.note": "Relay is built for these platforms, but access for new customers depends on each platform's approval. TikTok posts arrive in your TikTok inbox as drafts, and you finish them in the TikTok app. LinkedIn is for personal profiles. Facebook Pages is waiting for Meta review.",
 
       "short.eyebrow": "Pricing in short",
       "short.title": "Pay for posts that go out.",
@@ -152,9 +152,9 @@
       "dyn.languageSwitchShort": "BM"
     },
     ms: {
-      "title.landing": "Relay Cloud · Jadual sekali. Terbit di merata tempat.",
+      "title.landing": "Relay Cloud · Jadual sekali. Terbit ke saluran yang anda sambung.",
       "title.pricing": "Harga · Relay Cloud",
-      "description.landing": "Jadual dan terbitkan ke Instagram, Threads, TikTok, YouTube, X, LinkedIn dan Telegram dari pelayar anda. Bayar hanya untuk kiriman yang keluar.",
+      "description.landing": "Jadualkan kiriman untuk Instagram, Threads, TikTok, YouTube, X, LinkedIn dan Telegram dari pelayar anda. Sesetengah platform perlu meluluskan akaun pelanggan baharu dahulu. Bayar hanya untuk kiriman yang keluar.",
       "description.pricing": "Bayar untuk kiriman yang keluar. Tiada bayaran untuk kiriman yang gagal. Kadar prabayar yang mudah untuk penjual biasa.",
 
       "nav.pricing": "Harga",
@@ -165,16 +165,16 @@
       "nav.waitlist": "Daftar",
 
       "hero.eyebrow": "Relay Cloud untuk penjual",
-      "hero.title": "Jadual sekali. Terbit di merata tempat.",
-      "hero.sub": "Tulis kiriman dalam pelayar dan hantar ke Instagram, Threads, TikTok, YouTube, X, LinkedIn dan Telegram. Bayar hanya apabila kiriman berjaya diterbitkan.",
-      "hero.cta": "Sertai senarai menunggu",
+      "hero.title": "Jadual sekali. Terbit ke saluran yang anda sambung.",
+      "hero.sub": "Tulis kiriman dalam pelayar, pilih saluran yang telah disambung dan tetapkan masa. Bayar hanya apabila kiriman berjaya diterbitkan.",
+      "hero.cta": "Daftar",
       "hero.pricing": "Lihat harga",
-      "hero.note": "Facebook Pages sudah siap tetapi masih menunggu semakan Meta. Ia akan dihidupkan selepas aplikasi dan kebenaran Page diluluskan.",
+      "hero.note": "Sesetengah platform perlu meluluskan Relay sebelum pelanggan baharu boleh menyambung akaun. Kami sahkan saluran yang sesuai sebelum anda menambah kredit. Facebook Pages masih menunggu semakan Meta.",
 
       "proof.browserValue": "Pelayar dahulu",
       "proof.browserLabel": "tanpa ejen",
-      "proof.platformsValue": "7 platform",
-      "proof.platformsLabel": "satu komposer",
+      "proof.platformsValue": "Persediaan berpandu",
+      "proof.platformsLabel": "kami bantu sambungkan",
       "proof.failedValue": "Percuma",
       "proof.failedLabel": "kiriman gagal",
       "proof.monthlyValue": "Tiada yuran bulanan",
@@ -185,7 +185,7 @@
       "visual.calendar": "Minggu ini",
       "visual.calendarHint": "4 kiriman",
       "visual.pageName": "Halaman Anda",
-      "visual.pageMeta": "Facebook Page · dijadualkan",
+      "visual.pageMeta": "Instagram · dijadualkan",
       "visual.postText": "Stok baharu baru tiba. Penghantaran percuma di Semenanjung Malaysia minggu ini.",
       "visual.imageLabel": "Foto produk",
       "visual.previewLabel": "Pratonton anggaran",
@@ -201,8 +201,8 @@
       "steps.step3Text": "Terbit sekarang atau pilih masa. Batalkan kiriman yang masih menunggu, dan cuba semula hanya platform yang gagal.",
 
       "platforms.eyebrow": "Platform",
-      "platforms.title": "Satu draf. Tujuh tempat untuk terbit.",
-      "platforms.note": "Facebook Pages akan menyertai senarai selepas semakan Meta. Kod sudah sedia; kelulusan belum.",
+      "platforms.title": "Satu draf. Saluran pilihan anda.",
+      "platforms.note": "Relay dibina untuk platform ini, tetapi akses pelanggan baharu bergantung pada kelulusan setiap platform. Kiriman TikTok masuk ke peti masuk TikTok anda sebagai draf, dan anda selesaikannya dalam aplikasi TikTok. LinkedIn adalah untuk profil peribadi. Facebook Pages masih menunggu semakan Meta.",
 
       "short.eyebrow": "Harga ringkas",
       "short.title": "Bayar untuk kiriman yang keluar.",

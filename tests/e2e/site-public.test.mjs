@@ -21,8 +21,10 @@ test("visitors get the landing page at /, the console stays behind login", async
   try {
     const home = await get(server.baseUrl, "/");
     assert.equal(home.status, 200);
-    assert.match(home.text, /Schedule once\. Post everywhere\./);
+    assert.match(home.text, /Schedule once\. Post to the channels you connect\./);
     assert.match(home.text, /Write a post in your browser/);
+    assert.match(home.text, /We confirm which channels work for you before you top up/);
+    assert.doesNotMatch(home.text, /7 platforms|Seven places|Post everywhere/, "no claim beyond proven platform access");
     assert.match(home.text, /href="\/register"/);
     assert.match(home.text, /href="\/login"/);
     assert.match(home.text, /href="\/contact"/);

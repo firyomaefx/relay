@@ -12,6 +12,7 @@ ode --test` (recursive discovery) and
 pm test` also keep working.
  */
 import "./unit/adapters.test.mjs";
+import "./unit/customer-billing-dedupe.test.mjs";
 import "./unit/validation.test.mjs";
 import "./unit/store.test.mjs";
 import "./unit/scheduler.test.mjs";
@@ -34,6 +35,7 @@ import "./e2e/cloud-mcp.test.mjs";
 import "./e2e/cloud-isolation.test.mjs";
 import "./e2e/cloud-credentials.test.mjs";
 import "./e2e/cloud-finance.test.mjs";
+import "./e2e/customer-journey.test.mjs";
 import "./e2e/cloud-tools.test.mjs";
 import "./e2e/cloud-admin.test.mjs";
 import "./e2e/owner-admin-routes.test.mjs";

@@ -6,6 +6,7 @@ export * from "./tenants.js";
 export * from "./ledger.js";
 export * from "./account-policy.js";
 export * from "./pricing.js";
+export * from "./finance.js";
 export * from "./rate-limit.js";
 export * from "./retention.js";
 export * from "./email.js";

@@ -426,6 +426,11 @@ export class CloudLedger {
     return row ? toReservation(row) : null;
   }
 
+  /** True when a hold was ever made for this job or `record:<id>`, whatever its status is now. */
+  hasReservationForJob(customerId: string, jobId: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM reservations WHERE customer_id = ? AND job_id = ?").get(customerId, jobId));
+  }
+
   commit(reservationId: string, actualAmount: number, postId?: string, usedFreeUnits = 0): LedgerEntry | null {
     if (!Number.isInteger(actualAmount) || actualAmount < 0) {
       throw new RelayError("Charge amount must be a non-negative whole number.", "cloud_amount_invalid");

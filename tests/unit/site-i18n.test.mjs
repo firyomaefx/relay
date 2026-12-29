@@ -22,7 +22,7 @@ test("every data-i18n key used by the public pages exists in both dictionaries",
 
 test("Bahasa Melayu copy changes the hero and the pricing labels", async () => {
   const js = await publicFile("site-i18n.js");
-  assert.match(js, /Jadual sekali\. Terbit di merata tempat\./);
+  assert.match(js, /Jadual sekali\. Terbit ke saluran yang anda sambung\./);
   assert.match(js, /Bayar untuk kiriman yang keluar\. Tiada bayaran untuk kiriman yang gagal\./);
   assert.match(js, /Dokumen pembangun/);
   assert.match(js, /Kira-kira/);
