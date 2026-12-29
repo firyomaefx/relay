@@ -18,11 +18,14 @@ import {
   parseEmailAudienceFile,
   parseEmailAudiencePaste,
   type PlatformId,
+  type PostDraft,
   type PostRecord,
+  type QueueJob,
   type RelayService,
 } from "@relay/core";
 import { createRelay } from "@relay/platforms";
 import {
+  CloudFinance,
   PriceTable,
   TenantManager,
   assertAccountCanConnect,
@@ -112,7 +115,74 @@ function emailAudienceFor(relay: RelayService): EmailAudienceStore {
 /** Local console posts created after this point are settled against the owner ledger. */
 const CONSOLE_BILLING_SINCE = "2026-11-11T14:20:00.000Z";
 
-/** Charge newly recorded console posts once, idempotently, using the same list prices. */
+/** Billing hooks for a signed-in customer. The owner is not checked before posting. */
+function customerFinance(session: RequestSession, deps: Pick<HandlerDeps, "cloudAdmin" | "pricing">): ReturnType<CloudFinance["hooks"]> | null {
+  if (session.kind !== "customer" || !deps.cloudAdmin || !deps.pricing) return null;
+  const { store, ledger } = deps.cloudAdmin;
+  return new CloudFinance({ store, ledger, prices: PriceTable.fromConfig(deps.pricing) }).hooks(session.customer);
+}
+
+/** Hold the price, publish or queue, then charge only what succeeded. */
+async function publishWithBilling<T extends Awaited<ReturnType<RelayService["createPost"]>>>(
+  finance: ReturnType<CloudFinance["hooks"]> | null,
+  relay: RelayService,
+  draft: PostDraft,
+  publish: () => Promise<T>,
+): Promise<T> {
+  // An invalid draft is never published, so let publish() report what to fix.
+  if (!finance || !(await relay.validate(draft)).ok) return publish();
+  let hold: unknown;
+  try {
+    hold = await finance.beforePost(draft);
+  } catch (error) {
+    if (error instanceof RelayError && error.code === "cloud_insufficient_balance") {
+      const needed = finance.quotePost(draft).paidTotal / 1000;
+      throw new RelayError(
+        `This post needs US$${needed.toFixed(2)} of paid credit and your balance is too low. Nothing was published. Top up, then try again.`,
+        "cloud_insufficient_balance",
+        undefined,
+        402,
+      );
+    }
+    throw error;
+  }
+  let result: T;
+  try {
+    result = await publish();
+  } catch (error) {
+    await finance.afterPostError(hold);
+    throw error;
+  }
+  await finance.afterPost(hold, result);
+  return result;
+}
+
+/** A customer record this young may still be settling in publishWithBilling or the MCP server. */
+const CUSTOMER_SETTLE_DELAY_MS = 2 * 60 * 1000;
+
+/** Drop customer records already covered by a hold, made in the console or through MCP. */
+export function unbilledCustomerRecords(records: PostRecord[], queue: QueueJob[], cloudAdmin: Pick<CloudAdminDeps, "ledger">, customerId: string): PostRecord[] {
+  const billedPosts = new Set<string>();
+  for (const job of queue) {
+    if (!job.results?.length || !cloudAdmin.ledger.hasReservationForJob(customerId, job.id)) continue;
+    for (const entry of job.results) if (entry.postId) billedPosts.add(`${entry.platform}:${entry.postId}`);
+  }
+  return records.filter((record) =>
+    Date.now() - Date.parse(record.createdAt) >= CUSTOMER_SETTLE_DELAY_MS
+    && !cloudAdmin.ledger.hasReservationForJob(customerId, `record:${record.id}`)
+    && !record.results.some((entry) => entry.postId && billedPosts.has(`${entry.platform}:${entry.postId}`)));
+}
+
+/**
+ * Charge recorded posts once, idempotently, using the same list prices. For
+ * customers this is the safety net for posts without a hold, such as repeats.
+ */
+async function settleHistory(relay: RelayService, records: PostRecord[], deps: Pick<HandlerDeps, "cloudAdmin" | "pricing">, customerId?: string): Promise<void> {
+  if (!deps.cloudAdmin) return;
+  const due = customerId ? unbilledCustomerRecords(records, await relay.listQueue(), deps.cloudAdmin, customerId) : records;
+  settleConsoleBilling(due, deps.cloudAdmin, deps.pricing, customerId);
+}
+
 function settleConsoleBilling(records: PostRecord[], cloudAdmin: CloudAdminDeps | undefined, config: CloudPrices | null, customerId?: string): void {
   if (!cloudAdmin || !config) return;
   const owner = customerId
@@ -1698,7 +1768,7 @@ async function handleApi(
         relay.schedulerStatus(),
       ]);
       if (!light) {
-        settleConsoleBilling(history, deps.cloudAdmin, deps.pricing, session.kind === "customer" ? session.customer.id : undefined);
+        await settleHistory(relay, history, deps, session.kind === "customer" ? session.customer.id : undefined);
       }
       sendJson(res, 200, {
         role: session.kind,
@@ -1745,7 +1815,7 @@ async function handleApi(
       const raw = url.searchParams.get("limit");
       const limit = raw !== null && /^\d+$/.test(raw) ? Number(raw) : 50;
       const records = await relay.history(limit);
-      settleConsoleBilling(records, deps.cloudAdmin, deps.pricing, session.kind === "customer" ? session.customer.id : undefined);
+      await settleHistory(relay, records, deps, session.kind === "customer" ? session.customer.id : undefined);
       sendJson(res, 200, { history: historyWithCost(records, deps.pricing) });
       return;
     }
@@ -1755,12 +1825,16 @@ async function handleApi(
     }
     if (method === "POST" && resource === "retry") {
       const body = asRecord(await readJsonBody(req, MAX_JSON_BYTES));
-      const result = await relay.retryFailed({
+      const target = {
         ...(typeof body.recordId === "string" ? { recordId: body.recordId } : {}),
         ...(typeof body.jobId === "string" ? { jobId: body.jobId } : {}),
-      });
+      };
+      const finance = customerFinance(session, deps);
+      const result = finance
+        ? await publishWithBilling(finance, relay, await relay.retryDraft(target), () => relay.retryFailed(target))
+        : await relay.retryFailed(target);
       if (!result.scheduled && result.recordId) {
-        settleConsoleBilling(await relay.history(5), deps.cloudAdmin, deps.pricing, session.kind === "customer" ? session.customer.id : undefined);
+        await settleHistory(relay, await relay.history(5), deps, session.kind === "customer" ? session.customer.id : undefined);
       }
       sendJson(res, 200, result);
       return;
@@ -2103,6 +2177,7 @@ if (resource === "mcp" && segments[2] === "connection") {
       throw new RelayError("No queued job with that id", "job_not_found", undefined, 404);
     }
     const canceled = await relay.cancelJob(id);
+    if (canceled) await customerFinance(session, deps)?.afterCancel(id);
     sendJson(res, 200, { ok: true, canceled });
     return;
   }
@@ -2243,7 +2318,7 @@ if (resource === "mcp" && segments[2] === "connection") {
       const scheduleAt = typeof body.scheduleAt === "string" ? body.scheduleAt : undefined;
       const result = await relay.scheduleEmailFromLibrary(id, scheduleAt);
       if (session.kind === "customer" && deps.cloudAdmin) {
-        settleConsoleBilling(await relay.history(5), deps.cloudAdmin, deps.pricing, session.customer.id);
+        await settleHistory(relay, await relay.history(5), deps, session.customer.id);
       }
       sendJson(res, result.scheduled ? 202 : 200, result);
       return;
@@ -2293,14 +2368,14 @@ async function handleCreatePost(req: IncomingMessage, res: ServerResponse, relay
     }
   }
   const force = body.force === true;
-  const result = await relay.createPost(draft, { force });
+  const result = await publishWithBilling(customerFinance(session, deps), relay, draft, () => relay.createPost(draft, { force }));
   if (draft.platforms.includes("linkedin")) {
     const service = deps.linkedin?.forDataDir(relay.dataDir);
     const postId = result.jobId ?? result.recordId;
     if (service && postId) service.recordPost(postId, "text", draft.text ?? "");
   }
   if (!result.scheduled && result.recordId) {
-    settleConsoleBilling(await relay.history(5), deps.cloudAdmin, deps.pricing, session.kind === "customer" ? session.customer.id : undefined);
+    await settleHistory(relay, await relay.history(5), deps, session.kind === "customer" ? session.customer.id : undefined);
   }
   // Validation failures are a domain outcome, not a transport error: the client
   // renders `report.issues` and `results` directly. Only malformed JSON is a 400.
@@ -2973,9 +3048,14 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
                 if (customer.owner || customer.status !== "active") continue;
                 try {
                   const tenantRelay = await tenantManager!.get(customer);
+                  if (pricing) {
+                    const prices = PriceTable.fromConfig(pricing);
+                    await new CloudFinance({ store: cloudAdmin.store, ledger: cloudAdmin.ledger, prices }).reconcile(customer, tenantRelay);
+                    await settleHistory(tenantRelay, await tenantRelay.history(50), { cloudAdmin, pricing }, customer.id);
+                  }
                   await maybeEnsureBrevoInboundWebhook(customer, tenantRelay, cloudAdmin.ledger, env);
                 } catch (error: unknown) {
-                  logger(`brevo webhook ensure ${customer.id}: ${errorMessage(error)}`);
+                  logger(`billing and webhook pass ${customer.id}: ${errorMessage(error)}`);
                 }
               }
             })().catch((error: unknown) => logger(`brevo webhook ensure pass: ${errorMessage(error)}`));

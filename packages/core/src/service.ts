@@ -1072,7 +1072,18 @@ export class RelayService {
    * job. Successful platforms are never called again, and a partial success is
    * treated as successful so an already-published thread is not replayed.
    */
+  /** The draft retryFailed would send: only the platforms that failed. */
+  async retryDraft(input: { recordId?: string; jobId?: string }): Promise<PostDraft> {
+    return (await this.planRetry(input)).draft;
+  }
+
   async retryFailed(input: { recordId?: string; jobId?: string }): Promise<RetryFailedResult> {
+    const { draft, sourceId, retried, skipped } = await this.planRetry(input);
+    const result = await this.createPost(draft, { force: true });
+    return { ...result, sourceId, retried, skipped };
+  }
+
+  private async planRetry(input: { recordId?: string; jobId?: string }): Promise<{ draft: PostDraft; sourceId: string; retried: PlatformId[]; skipped: PlatformId[] }> {
     await this.store.refresh();
     const recordId = typeof input.recordId === "string" ? input.recordId.trim() : "";
     const jobId = typeof input.jobId === "string" ? input.jobId.trim() : "";
@@ -1135,8 +1146,7 @@ export class RelayService {
       ) as PostDraft["accountIds"];
     }
 
-    const result = await this.createPost(retryDraft, { force: true });
-    return { ...result, sourceId: source.id, retried, skipped };
+    return { draft: retryDraft, sourceId: source.id, retried, skipped };
   }
 
   private assertRecurrenceValid(draft: PostDraft, scheduleAt: number | undefined): void {

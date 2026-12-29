@@ -74,7 +74,7 @@ export async function startCloudMcp(): Promise<RunningHttpServer> {
   const prices = PriceTable.load(defaultPricePath());
   const rateConfig = loadRateConfig();
   const limiter = new RateLimiter(config.dbPath);
-  const finance = new CloudFinance({ store, ledger, prices, tenants, limiter, rateConfig });
+  const finance = new CloudFinance({ store, ledger, prices, limiter, rateConfig });
   const handleExtra = createCloudApi({ store, tenants, config, limiter, rateConfig });
   const token = randomBytes(32).toString("base64url");
   const oauthSecret = createHash("sha256")

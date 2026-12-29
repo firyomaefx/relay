@@ -8,7 +8,8 @@
 - Website: https://relay.duitpoket.fun/
 - Built and operated in: Malaysia
 - Primary audience: Malaysian sellers, creators and small teams
-- Supported publishing platforms: Instagram, Threads, TikTok, YouTube, X, LinkedIn, Telegram
+- Publishing platforms built: Instagram, Threads, TikTok (inbox drafts), YouTube, X, LinkedIn (personal profiles), Telegram
+- Access for new customers: depends on each platform's approval; confirmed with the customer before a top-up
 - Facebook Pages: not generally available yet; pending Meta review and Page permissions
 - Pricing model: prepaid pay-per-post; no monthly seat fee; failed posts free
 - Text/link/image/carousel: US$0.02 per platform, per part (about RM0.09 at the displayed rate)
@@ -39,7 +40,7 @@ Relay Cloud helps Malaysian professionals and small teams plan, publish and meas
 Relay Cloud is a scheduling and publishing layer for social content and AI agents. You add a caption, image, video or link, choose platforms and a time, and Relay publishes it. You can use the browser console manually or connect an MCP client such as ChatGPT or Claude.
 
 ### Which social platforms does Relay Cloud support?
-Instagram, Threads, TikTok, YouTube, X, LinkedIn and Telegram. Facebook Pages is built but is not generally available until Meta review and Page permissions are approved.
+Relay is built for Instagram, Threads, TikTok, YouTube, X, LinkedIn personal profiles and Telegram. Access for new customers depends on each platform's approval, so we confirm which channels work for you before you top up. TikTok posts arrive in your TikTok inbox as drafts. Facebook Pages is not available until Meta approves it.
 
 ### How much does Relay Cloud cost?
 Prepaid, pay-per-post pricing. Text, link, image and carousel posts cost US$0.02 per platform, per part. Video posts cost US$0.04 per platform, per part. There is no monthly seat fee, and failed posts are not charged. The first US$0.50 of credit is free; X is excluded from the free credit.
